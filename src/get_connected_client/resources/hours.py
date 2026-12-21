@@ -137,6 +137,42 @@ def _need_description(need: NeedMini, original: str | None) -> str:
     return f"{text} - {original}" if original else text
 
 
+#: Longest ``hour_description`` that ``POST /hours`` accepts.
+_DESCRIPTION_MAX = 255
+
+#: Fields a copy takes from the source hour under the same name.
+_COPIED_FIELDS = (
+    "hour_hours",
+    "hour_status",
+    "hour_miles",
+    "hour_location",
+    "hour_contact_name",
+    "hour_contact_details",
+    "hour_relationship",
+)
+
+
+def _copy_body(hour: Hour, target_user: int) -> dict[str, Any]:
+    """The ``POST /hours`` body that re-creates *hour* on *target_user*.
+
+    Built apart from :meth:`Hours.to_request`, which describes the PUT: the
+    two endpoints take different schemas.
+    """
+    body: dict[str, Any] = {
+        name: value
+        for name in _COPIED_FIELDS
+        if (value := getattr(hour, name)) is not None
+    }
+    if hour.hour_date_start is not None:
+        body["hour_start"] = hour.hour_date_start
+    if hour.groups is not None:
+        body["group_ids"] = _id_strs(hour.groups)
+    body["user_id"] = str(target_user)
+    if hour.hour_description:
+        body["hour_description"] = hour.hour_description[:_DESCRIPTION_MAX]
+    return body
+
+
 class Hours(
     ListMixin[Hour],
     GetMixin[Hour],
@@ -235,8 +271,8 @@ class Hours(
         """Work out how to copy every hour of *source_user* to *target_user*.
 
         Only reads, so it works on a read-only client. Each source hour
-        becomes a :class:`CopyStep` whose body is :meth:`to_request` with
-        ``user_id`` set to the target:
+        becomes a :class:`CopyStep` whose body is the source hour in
+        ``POST /hours`` shape:
 
         * no need -- :attr:`CopyKind.INDIVIDUAL`;
         * a need the target has responded to -- :attr:`CopyKind.LINKED`,
@@ -248,8 +284,8 @@ class Hours(
           looked up, so it is stand-alone too.
 
         An original ``hour_description`` is carried on every kind (a
-        stand-alone copy prefixes it with the need name); :meth:`to_request`
-        does not include it, so ``plan_copy`` adds it.
+        stand-alone copy prefixes it with the need name), cut to the 255
+        characters the API accepts.
 
         A source hour whose ``hour_status`` is ``denied`` (any case) is not
         copied; it goes to :attr:`CopyPlan.denied`. This is decided before the
@@ -284,10 +320,7 @@ class Hours(
                 present[key] -= 1
                 skipped.append(hour)
                 continue
-            body = self.to_request(hour)
-            body["user_id"] = str(target_user)
-            if hour.hour_description:
-                body["hour_description"] = hour.hour_description
+            body = _copy_body(hour, target_user)
             need = hour.need
             if need is None:
                 kind = CopyKind.INDIVIDUAL
@@ -304,7 +337,7 @@ class Hours(
                     kind = CopyKind.STANDALONE
                     body["hour_description"] = _need_description(
                         need, hour.hour_description
-                    )
+                    )[:_DESCRIPTION_MAX]
             steps.append(CopyStep(source=hour, body=body, kind=kind))
         return CopyPlan(
             source_user=source_user,

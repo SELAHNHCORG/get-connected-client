@@ -179,6 +179,23 @@ def test_plan_copy_carries_description_on_individual_and_linked(client, api):
     assert b.body["hour_description"] == "sorted cans"
 
 
+def test_plan_copy_trims_description_to_the_api_limit(client, api):
+    long = {**STANDALONE, "hour_description": "x" * 300}
+    plain = {**INDIVIDUAL, "hour_description": "y" * 300}
+    mock_reads(api, source=[long, plain])
+    standalone, individual = client.hours.plan_copy(SOURCE, TARGET).steps
+    assert len(standalone.body["hour_description"]) == 255
+    assert standalone.body["hour_description"].startswith("Need: Coat Drive - xxx")
+    assert individual.body["hour_description"] == "y" * 255
+
+
+def test_plan_copy_carries_groups(client, api):
+    grouped = {**INDIVIDUAL, "groups": [{"id": "9", "group_title": "Rotary"}]}
+    mock_reads(api, source=[grouped])
+    (step,) = client.hours.plan_copy(SOURCE, TARGET).steps
+    assert step.body["group_ids"] == ["9"]
+
+
 def test_plan_copy_ignores_number_formatting_of_hours(client, api):
     twin = {**INDIVIDUAL, "id": "50", "user": {"id": "6"}, "hour_hours": "2.00"}
     mock_reads(api, source=[INDIVIDUAL], target=[twin])
