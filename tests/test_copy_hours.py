@@ -68,7 +68,7 @@ def mock_reads(api, source=None, target=None):
     hours = source if source is not None else [INDIVIDUAL, LINKED, STANDALONE]
     api.get(f"/users/{SOURCE}/hours").respond(json={"data": hours})
     api.get(f"/users/{TARGET}/hours").respond(json={"data": target or []})
-    needs = {h["need"]["id"] for h in hours if h.get("need")}
+    needs = {h["need"].get("id") for h in hours if h.get("need")}
     r30 = r31 = None
     if "30" in needs:
         r30 = api.get("/needs/30/responses").respond(json={"data": RESPONSES_30})
