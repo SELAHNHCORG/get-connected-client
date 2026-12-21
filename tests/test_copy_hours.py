@@ -8,6 +8,7 @@ import json
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from typer.testing import CliRunner
 
 from get_connected_client.cli import app
@@ -114,7 +115,7 @@ def test_plan_copy_classifies_each_hour(client, api):
         "hour_start": "2024-03-01 09:00:00",
         "hour_status": "pending",
         "user_id": "6",
-        "hour_description": "Need: Coat Drive — sorting",
+        "hour_description": "Need: Coat Drive - sorting",
     }
 
 
@@ -217,7 +218,7 @@ def test_copy_posts_every_step_in_order(client, api):
         side_effect=[created(100), created(101), created(102)]
     )
     api.get("/hours/102").respond(
-        json={"data": {"id": "102", "hour_description": "Need: Coat Drive — sorting"}}
+        json={"data": {"id": "102", "hour_description": "Need: Coat Drive - sorting"}}
     )
 
     results = client.hours.copy(plan)
@@ -302,3 +303,28 @@ def test_copy_read_only_blocks_before_any_post(client, api, monkeypatch):
 )
 def test_new_id(created_value, expected):
     assert _new_id(created_value) == expected
+
+
+def test_copy_survives_unparseable_create_response(client, api):
+    mock_reads(api, source=[INDIVIDUAL, LINKED])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    api.post("/hours").mock(
+        side_effect=[
+            httpx.Response(201, json={"data": {"id": "100", "user": "not-an-object"}}),
+            created(101),
+        ]
+    )
+    first, second = client.hours.copy(plan)
+    assert isinstance(first.error, ValidationError)
+    assert second.error is None and second.created_id == 101
+
+
+def test_copy_ignores_whitespace_when_checking_description(client, api):
+    mock_reads(api, source=[STANDALONE])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    api.post("/hours").mock(side_effect=[created(102)])
+    api.get("/hours/102").respond(
+        json={"data": {"id": "102", "hour_description": " Need: Coat Drive  - sorting\n"}}
+    )
+    (result,) = client.hours.copy(plan)
+    assert not result.description_dropped

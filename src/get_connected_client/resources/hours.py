@@ -8,6 +8,8 @@ from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Any
 
+from pydantic import ValidationError
+
 from ..exceptions import GalaxyError, ReadOnlyError
 from ..models.common import NeedMini
 from ..models.hours import Hour
@@ -66,11 +68,16 @@ class CopyResult:
     ``error`` is set when the POST failed. ``description_dropped`` is set on a
     stand-alone copy whose re-fetched record lacks the ``hour_description``
     that was sent -- the field is not in the API's request schema.
+
+    ``error`` is a :class:`GalaxyError` for a refused POST. A pydantic
+    ``ValidationError`` means the API answered with a body the model rejects,
+    so the hour may have been created anyway (a re-run's already-present skip
+    will see it).
     """
 
     step: CopyStep
     created: Hour | dict[str, Any] | None = None
-    error: GalaxyError | None = None
+    error: Exception | None = None
     description_dropped: bool = False
 
     @property
@@ -108,7 +115,7 @@ def _hour_key(hour: Hour) -> tuple[str, str, str]:
 def _need_description(need: NeedMini, original: str | None) -> str:
     """The ``hour_description`` of a stand-alone copy of a need hour."""
     text = f"Need: {need.need_title or f'#{need.id}'}"
-    return f"{text} — {original}" if original else text
+    return f"{text} - {original}" if original else text
 
 
 class Hours(
@@ -306,11 +313,11 @@ class Hours(
                 created = self.create(**step.body)
             except ReadOnlyError:
                 raise
-            except GalaxyError as error:
+            except (GalaxyError, ValidationError) as error:
                 results.append(CopyResult(step=step, error=error))
                 continue
             dropped = step.kind is CopyKind.STANDALONE and not self._kept(
-                _new_id(created), step.body["hour_description"]
+                _new_id(created), step.body.get("hour_description", "")
             )
             results.append(
                 CopyResult(step=step, created=created, description_dropped=dropped)
@@ -322,6 +329,7 @@ class Hours(
         if hour_id is None:
             return False
         try:
-            return self.get(hour_id).hour_description == description
-        except GalaxyError:
+            fetched = self.get(hour_id).hour_description
+        except (GalaxyError, ValidationError):
             return False
+        return " ".join((fetched or "").split()) == " ".join(description.split())

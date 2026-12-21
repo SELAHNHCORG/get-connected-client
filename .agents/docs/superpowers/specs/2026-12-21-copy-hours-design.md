@@ -113,7 +113,7 @@ class CopyResult:
    - Found: `body["response_id"] = str(response.id)`, kind `LINKED`.
    - Not found: kind `STANDALONE`;
      `body["hour_description"] = "Need: <need_title or #id>"`, followed by
-     `" — <original hour_description>"` when the source had one.
+     `" - <original hour_description>"` when the source had one.
 
 `Hours.copy(plan: CopyPlan) -> list[CopyResult]`:
 
