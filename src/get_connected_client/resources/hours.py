@@ -1,9 +1,14 @@
-"""The ``/hours`` namespace: plain CRUD, no sub-resources."""
+"""The ``/hours`` namespace: plain CRUD, plus copying hours between users."""
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
+from ..exceptions import GalaxyError
+from ..models.common import NeedMini
 from ..models.hours import Hour
 from .base import (
     CreateMixin,
@@ -15,6 +20,85 @@ from .base import (
     _id_str,
     _id_strs,
 )
+
+
+class CopyKind(str, Enum):
+    """How :meth:`Hours.plan_copy` re-creates one source hour on the target."""
+
+    #: The source hour has no need; it is copied as-is.
+    INDIVIDUAL = "individual"
+    #: A need hour; the target has a response to that need, so the copy is
+    #: attached to it through ``response_id``.
+    LINKED = "linked"
+    #: A need hour; the target never responded to that need, so the copy is
+    #: a stand-alone hour with the need's name in ``hour_description``.
+    STANDALONE = "standalone"
+
+
+@dataclass(frozen=True)
+class CopyStep:
+    """One hour :meth:`Hours.copy` will POST: the source row and its new body."""
+
+    source: Hour
+    body: dict[str, Any]
+    kind: CopyKind
+
+
+@dataclass(frozen=True)
+class CopyPlan:
+    """What :meth:`Hours.copy` will do, worked out by :meth:`Hours.plan_copy`.
+
+    ``already_present`` holds the source hours the target already has (same
+    start, hours and status), which are not copied again.
+    """
+
+    source_user: int
+    target_user: int
+    steps: list[CopyStep]
+    already_present: list[Hour]
+
+
+@dataclass(frozen=True)
+class CopyResult:
+    """The outcome of one :class:`CopyStep`.
+
+    ``error`` is set when the POST failed. ``description_dropped`` is set on a
+    stand-alone copy whose re-fetched record lacks the ``hour_description``
+    that was sent -- the field is not in the API's request schema.
+    """
+
+    step: CopyStep
+    created: Hour | dict[str, Any] | None = None
+    error: GalaxyError | None = None
+    description_dropped: bool = False
+
+    @property
+    def created_id(self) -> int | None:
+        """The new hour's id, when the API returned one."""
+        return _new_id(self.created)
+
+
+def _new_id(created: Hour | dict[str, Any] | None) -> int | None:
+    """Pull the id out of whatever :meth:`~CreateMixin.create` returned."""
+    if isinstance(created, Hour):
+        return created.id
+    if isinstance(created, dict):
+        try:
+            return int(created["id"])
+        except (KeyError, TypeError, ValueError):
+            return None
+    return None
+
+
+def _hour_key(hour: Hour) -> tuple[str, str, str]:
+    """What makes two hours "the same" for :meth:`Hours.plan_copy`'s skip."""
+    return (hour.hour_date_start or "", hour.hour_hours or "", hour.hour_status or "")
+
+
+def _need_description(need: NeedMini, original: str | None) -> str:
+    """The ``hour_description`` of a stand-alone copy of a need hour."""
+    text = f"Need: {need.need_title or f'#{need.id}'}"
+    return f"{text} — {original}" if original else text
 
 
 class Hours(
@@ -36,6 +120,9 @@ class Hours(
     :meth:`~get_connected_client.resources.base.UpdateMixin.update`,
     :meth:`~get_connected_client.resources.base.DeleteMixin.delete`, inherited
     from the mixins.
+
+    It also offers :meth:`plan_copy` and :meth:`copy`, which re-create one
+    user's hours on another user's account using only those endpoints.
 
     Unlike ``/events``, ``/hours`` list does accept ``show_inactive``::
 
@@ -104,3 +191,77 @@ class Hours(
         if obj.groups is not None:
             body["group_ids"] = _id_strs(obj.groups)
         return body
+
+    # -- copy between users ----------------------------------------------
+
+    def plan_copy(self, source_user: int, target_user: int) -> CopyPlan:
+        """Work out how to copy every hour of *source_user* to *target_user*.
+
+        Only reads, so it works on a read-only client. Each source hour
+        becomes a :class:`CopyStep` whose body is :meth:`to_request` with
+        ``user_id`` set to the target:
+
+        * no need -- :attr:`CopyKind.INDIVIDUAL`;
+        * a need the target has responded to -- :attr:`CopyKind.LINKED`,
+          with the target's ``response_id``;
+        * a need the target has not responded to --
+          :attr:`CopyKind.STANDALONE`, with ``Need: <title>`` in
+          ``hour_description`` (``POST /hours`` refuses a need hour for a
+          user with no response to it).
+
+        A source hour the target already has -- same ``hour_date_start``,
+        ``hour_hours`` and ``hour_status``, matched one-to-one -- goes to
+        :attr:`CopyPlan.already_present` instead, so a re-run copies only
+        what is missing.
+
+        Lost on copy, because the request schema cannot carry them:
+        ``hour_date_end``, ``hour_source``, ``hour_parent``, ``hour_type``
+        and the original ``created_at``.
+
+        :raises ValueError: *source_user* and *target_user* are the same.
+        """
+        if source_user == target_user:
+            raise ValueError("source and target user must differ")
+        users = self._client.users
+        source = users.hours(source_user)
+        present = Counter(_hour_key(h) for h in users.hours(target_user))
+        responses: dict[int, int | None] = {}
+        steps: list[CopyStep] = []
+        skipped: list[Hour] = []
+        for hour in source:
+            key = _hour_key(hour)
+            if present[key]:
+                present[key] -= 1
+                skipped.append(hour)
+                continue
+            body = self.to_request(hour)
+            body["user_id"] = str(target_user)
+            need = hour.need
+            if need is None or need.id is None:
+                kind = CopyKind.INDIVIDUAL
+            else:
+                if need.id not in responses:
+                    responses[need.id] = self._response_of(need.id, target_user)
+                response_id = responses[need.id]
+                if response_id is not None:
+                    kind = CopyKind.LINKED
+                    body["response_id"] = str(response_id)
+                else:
+                    kind = CopyKind.STANDALONE
+                    body["hour_description"] = _need_description(
+                        need, hour.hour_description
+                    )
+            steps.append(CopyStep(source=hour, body=body, kind=kind))
+        return CopyPlan(
+            source_user=source_user,
+            target_user=target_user,
+            steps=steps,
+            already_present=skipped,
+        )
+
+    def _response_of(self, need_id: int, user_id: int) -> int | None:
+        """The id of *user_id*'s response to *need_id*, if they have one."""
+        for response in self._client.needs.responses(need_id):
+            if response.user is not None and response.user.id == user_id:
+                return response.id
+        return None
