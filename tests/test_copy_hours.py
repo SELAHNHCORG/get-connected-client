@@ -142,6 +142,32 @@ def test_plan_copy_skips_hours_target_already_has(client, api):
     assert [s.source.id for s in plan.steps] == [4]
 
 
+def test_plan_copy_carries_description_on_individual_and_linked(client, api):
+    individual = {**INDIVIDUAL, "hour_description": "sorted cans"}
+    linked = {**LINKED, "hour_description": "sorted cans"}
+    mock_reads(api, source=[individual, linked])
+    a, b = client.hours.plan_copy(SOURCE, TARGET).steps
+    assert (a.kind, b.kind) == (CopyKind.INDIVIDUAL, CopyKind.LINKED)
+    assert a.body["hour_description"] == "sorted cans"
+    assert b.body["hour_description"] == "sorted cans"
+
+
+def test_plan_copy_ignores_number_formatting_of_hours(client, api):
+    twin = {**INDIVIDUAL, "id": "50", "user": {"id": "6"}, "hour_hours": "2.00"}
+    mock_reads(api, source=[INDIVIDUAL], target=[twin])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    assert [h.id for h in plan.already_present] == [1]
+    assert plan.steps == []
+
+
+def test_plan_copy_need_without_id_is_standalone(client, api):
+    odd = {**INDIVIDUAL, "need": {"need_title": "Mystery Drive"}}
+    mock_reads(api, source=[odd])
+    (step,) = client.hours.plan_copy(SOURCE, TARGET).steps
+    assert step.kind == CopyKind.STANDALONE
+    assert step.body["hour_description"] == "Need: Mystery Drive"
+
+
 def test_plan_copy_fetches_responses_once_per_need(client, api):
     another = {**LINKED, "id": "8", "hour_date_start": "2024-02-02 09:00:00"}
     r30, _ = mock_reads(api, source=[LINKED, another])

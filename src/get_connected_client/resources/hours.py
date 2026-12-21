@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Any
 
@@ -91,8 +92,17 @@ def _new_id(created: Hour | dict[str, Any] | None) -> int | None:
 
 
 def _hour_key(hour: Hour) -> tuple[str, str, str]:
-    """What makes two hours "the same" for :meth:`Hours.plan_copy`'s skip."""
-    return (hour.hour_date_start or "", hour.hour_hours or "", hour.hour_status or "")
+    """What makes two hours "the same" for :meth:`Hours.plan_copy`'s skip.
+
+    ``hour_hours`` is compared as a number, so ``"3"`` equals ``"3.00"``; a
+    value that is not a number is compared as written.
+    """
+    raw = hour.hour_hours or ""
+    try:
+        hours = format(Decimal(raw).normalize(), "f")
+    except InvalidOperation:
+        hours = raw
+    return (hour.hour_date_start or "", hours, hour.hour_status or "")
 
 
 def _need_description(need: NeedMini, original: str | None) -> str:
@@ -122,7 +132,8 @@ class Hours(
     from the mixins.
 
     It also offers :meth:`plan_copy` and :meth:`copy`, which re-create one
-    user's hours on another user's account using only those endpoints.
+    user's hours on another user's account using ``/hours`` plus reads of ``/users/{id}/hours`` and
+    ``/needs/{id}/responses``.
 
     Unlike ``/events``, ``/hours`` list does accept ``show_inactive``::
 
@@ -207,7 +218,12 @@ class Hours(
         * a need the target has not responded to --
           :attr:`CopyKind.STANDALONE`, with ``Need: <title>`` in
           ``hour_description`` (``POST /hours`` refuses a need hour for a
-          user with no response to it).
+          user with no response to it). A need object with no id cannot be
+          looked up, so it is stand-alone too.
+
+        An original ``hour_description`` is carried on every kind (a
+        stand-alone copy prefixes it with the need name); :meth:`to_request`
+        does not include it, so ``plan_copy`` adds it.
 
         A source hour the target already has -- same ``hour_date_start``,
         ``hour_hours`` and ``hour_status``, matched one-to-one -- goes to
@@ -236,13 +252,17 @@ class Hours(
                 continue
             body = self.to_request(hour)
             body["user_id"] = str(target_user)
+            if hour.hour_description:
+                body["hour_description"] = hour.hour_description
             need = hour.need
-            if need is None or need.id is None:
+            if need is None:
                 kind = CopyKind.INDIVIDUAL
             else:
-                if need.id not in responses:
-                    responses[need.id] = self._response_of(need.id, target_user)
-                response_id = responses[need.id]
+                response_id = None
+                if need.id is not None:
+                    if need.id not in responses:
+                        responses[need.id] = self._response_of(need.id, target_user)
+                    response_id = responses[need.id]
                 if response_id is not None:
                     kind = CopyKind.LINKED
                     body["response_id"] = str(response_id)
@@ -260,7 +280,10 @@ class Hours(
         )
 
     def _response_of(self, need_id: int, user_id: int) -> int | None:
-        """The id of *user_id*'s response to *need_id*, if they have one."""
+        """The id of *user_id*'s first response to *need_id*, if they have one.
+
+        The response's status is not considered.
+        """
         for response in self._client.needs.responses(need_id):
             if response.user is not None and response.user.id == user_id:
                 return response.id
