@@ -328,3 +328,89 @@ def test_copy_ignores_whitespace_when_checking_description(client, api):
     )
     (result,) = client.hours.copy(plan)
     assert not result.description_dropped
+
+
+# --------------------------------------------------------------------------
+# CLI
+# --------------------------------------------------------------------------
+
+
+def posts(api):
+    return [c for c in api.calls if c.request.method == "POST"]
+
+
+def test_cli_copy_dry_run_makes_no_writes(api, cli_env):
+    mock_reads(api)
+    result = runner.invoke(app, ["--json", "hours", "copy", "5", "6", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert not posts(api)
+    plan = json.loads(result.output)
+    assert plan["source_user"] == 5 and plan["target_user"] == 6
+    assert [s["kind"] for s in plan["steps"]] == ["individual", "linked", "standalone"]
+    assert plan["steps"][1]["body"]["response_id"] == "900"
+    assert plan["already_present"] == []
+
+
+def test_cli_copy_table_dry_run(api, cli_env):
+    mock_reads(api)
+    result = runner.invoke(app, ["hours", "copy", "5", "6", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "Food Drive" in result.output
+    assert "standalone" in result.output
+    assert not posts(api)
+
+
+def test_cli_copy_declined_makes_no_writes(api, cli_env):
+    mock_reads(api)
+    result = runner.invoke(app, ["hours", "copy", "5", "6"], input="n\n")
+    assert result.exit_code != 0
+    assert not posts(api)
+    assert "POST /hours" in result.output
+
+
+def test_cli_copy_runs_and_reports(api, cli_env):
+    mock_reads(api)
+    api.post("/hours").mock(side_effect=[created(100), created(101), created(102)])
+    api.get("/hours/102").respond(
+        json={"data": {"id": "102", "hour_description": "Need: Coat Drive - sorting"}}
+    )
+    result = runner.invoke(app, ["--json", "--yes", "hours", "copy", "5", "6"])
+    assert result.exit_code == 0, result.output
+    rows = json.loads(result.output)
+    assert [r["new_id"] for r in rows] == [100, 101, 102]
+    assert all(r["error"] is None for r in rows)
+
+
+def test_cli_copy_failure_exits_1(api, cli_env):
+    mock_reads(api, source=[INDIVIDUAL, LINKED])
+    api.post("/hours").mock(
+        side_effect=[httpx.Response(422, json={"message": "bad"}), created(101)]
+    )
+    result = runner.invoke(app, ["--json", "--yes", "hours", "copy", "5", "6"])
+    assert result.exit_code == 1
+    rows = json.loads(result.output)
+    assert rows[0]["error"] and rows[1]["new_id"] == 101
+
+
+def test_cli_copy_dropped_description_warns(api, cli_env):
+    mock_reads(api, source=[STANDALONE])
+    api.post("/hours").mock(side_effect=[created(102)])
+    api.get("/hours/102").respond(json={"data": {"id": "102"}})
+    result = runner.invoke(app, ["--yes", "hours", "copy", "5", "6"])
+    assert result.exit_code == 0, result.output
+    assert "hour_description" in result.stderr
+
+
+def test_cli_copy_nothing_to_copy(api, cli_env):
+    twin = {**INDIVIDUAL, "id": "50", "user": {"id": "6"}}
+    mock_reads(api, source=[INDIVIDUAL], target=[twin])
+    result = runner.invoke(app, ["hours", "copy", "5", "6"])
+    assert result.exit_code == 0, result.output
+    assert "nothing to copy" in result.output
+    assert not posts(api)
+
+
+def test_cli_copy_same_user_is_usage_error(api, cli_env):
+    result = runner.invoke(app, ["hours", "copy", "5", "5"])
+    assert result.exit_code == 2
+    assert not api.calls

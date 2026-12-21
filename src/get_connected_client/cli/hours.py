@@ -10,13 +10,22 @@ what the operator is asked to approve is exactly what goes on the wire.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import typer
 
 from ..client import MAX_PER_PAGE
+from ..resources.hours import CopyPlan, CopyResult, CopyStep
 from ._confirm import confirm_write
-from ._output import output, output_one, output_result
+from ._output import (
+    OutputFormat,
+    console,
+    err_console,
+    output,
+    output_one,
+    output_result,
+)
 from ._state import _merge_fields, get_state, handle_errors
 from ._update import REPLACE, run_update
 
@@ -174,3 +183,118 @@ def delete_hour(ctx: typer.Context, id: int = _ID) -> None:
     confirm_write(state, f"DELETE {state.client.hours.url(id)}")
     state.client.hours.delete(id)
     output_result(state)
+
+
+# ---------------------------------------------------------------------------
+# copy
+# ---------------------------------------------------------------------------
+
+_PLAN_COLUMNS = ["source_id", "start", "hours", "status", "kind", "need"]
+_RESULT_COLUMNS = ["source_id", "kind", "new_id", "result"]
+
+
+def _step_row(step: CopyStep) -> dict[str, Any]:
+    hour = step.source
+    return {
+        "source_id": hour.id,
+        "start": hour.hour_date_start or "",
+        "hours": hour.hour_hours or "",
+        "status": hour.hour_status or "",
+        "kind": step.kind.value,
+        "need": (hour.need.need_title or hour.need.id) if hour.need else "",
+    }
+
+
+def _plan_json(plan: CopyPlan) -> dict[str, Any]:
+    return {
+        "source_user": plan.source_user,
+        "target_user": plan.target_user,
+        "steps": [{**_step_row(s), "body": s.body} for s in plan.steps],
+        "already_present": [h.id for h in plan.already_present],
+    }
+
+
+def _result_row(result: CopyResult) -> dict[str, Any]:
+    return {
+        "source_id": result.step.source.id,
+        "kind": result.step.kind.value,
+        "new_id": result.created_id,
+        "error": str(result.error) if result.error else None,
+        "description_dropped": result.description_dropped,
+    }
+
+
+@hours_app.command("copy")
+@handle_errors
+def copy_hours(
+    ctx: typer.Context,
+    source_user: int = typer.Argument(..., help="ID of the user to copy hours from."),
+    target_user: int = typer.Argument(..., help="ID of the user to copy hours to."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Show what would be copied, then stop."
+    ),
+) -> None:
+    """Copy every hour record from one user to another.
+
+    The source's hours are left untouched. Hours the target already has
+    (same start, hours and status) are skipped, so a re-run copies only what
+    is missing. A need hour is attached to the target's response to that
+    need; if the target has none, it is copied as a stand-alone hour with
+    the need's name in its description. End date, source and original
+    creation time are not copied: the API cannot write them.
+    """
+    if source_user == target_user:
+        raise typer.BadParameter("SOURCE_USER and TARGET_USER must differ.")
+    state = get_state(ctx)
+    hours = state.client.hours
+    plan = hours.plan_copy(source_user, target_user)
+    as_json = state.format is OutputFormat.JSON
+
+    if as_json and (dry_run or not plan.steps):
+        console.print_json(json.dumps(_plan_json(plan), default=str))
+        return
+    if not as_json:
+        output(
+            state,
+            [_step_row(s) for s in plan.steps],
+            _PLAN_COLUMNS,
+            title=f"Copy hours: user {source_user} -> user {target_user}",
+        )
+        if plan.already_present:
+            ids = ", ".join(str(h.id) for h in plan.already_present)
+            console.print(f"Already on the target, skipped: {ids}")
+    if not plan.steps:
+        console.print("nothing to copy")
+        return
+    if dry_run:
+        return
+
+    confirm_write(
+        state,
+        f"POST {hours.url()} x{len(plan.steps)} "
+        f"(user {source_user} -> user {target_user})",
+    )
+    results = hours.copy(plan)
+
+    if as_json:
+        console.print_json(json.dumps([_result_row(r) for r in results], default=str))
+    else:
+        output(
+            state,
+            [
+                {
+                    **_result_row(r),
+                    "result": f"error: {r.error}" if r.error else "created",
+                }
+                for r in results
+            ],
+            _RESULT_COLUMNS,
+        )
+    for r in results:
+        if r.description_dropped:
+            err_console.print(
+                f"[yellow]warning:[/] hour {r.created_id} (from {r.step.source.id}) "
+                "did not keep its hour_description; the need name was not saved."
+            )
+    if any(r.error for r in results):
+        raise typer.Exit(code=1)
