@@ -227,6 +227,7 @@ def _envelope(plan: CopyPlan, results: list[CopyResult] | None) -> dict[str, Any
         "source_user": plan.source_user,
         "target_user": plan.target_user,
         "already_present": [h.id for h in plan.already_present],
+        "denied": [h.id for h in plan.denied],
         "steps": [{**_step_row(s), "body": s.body} for s in plan.steps],
         "results": None if results is None else [_result_row(r) for r in results],
     }
@@ -262,8 +263,8 @@ def copy_hours(
     """Copy every hour record from one user to another.
 
     The source's hours are left untouched. Hours the target already has
-    (same start, hours and status) are skipped, so a re-run copies only what
-    is missing. A need hour is attached to the target's response to that
+    (same start and hours) are skipped, so a re-run copies only what
+    is missing. Denied hours are not copied. A need hour is attached to the target's response to that
     need; if the target has none, it is copied as a stand-alone hour with
     the need's name in its description. Not copied: the end date (the server
     computes it), source, parent, type and original creation time.
@@ -281,6 +282,9 @@ def copy_hours(
         if plan.already_present:
             ids = ", ".join(str(h.id) for h in plan.already_present)
             err_console.print(f"Already on the target, skipped: {ids}")
+        if plan.denied:
+            ids = ", ".join(str(h.id) for h in plan.denied)
+            err_console.print(f"Denied, not copied: {ids}")
         if not plan.steps:
             err_console.print("nothing to copy")
     if dry_run or not plan.steps:

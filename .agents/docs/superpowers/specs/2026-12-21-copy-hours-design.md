@@ -85,6 +85,7 @@ class CopyPlan:
     target_user: int
     steps: list[CopyStep]
     already_present: list[Hour]   # source hours the target already has
+    denied: list[Hour]            # source hours with status denied; not copied
 
 @dataclass(frozen=True)
 class CopyResult:
@@ -100,8 +101,10 @@ class CopyResult:
 1. Refuse `source_user == target_user` with `ValueError`.
 2. `src = client.users.hours(source_user)`,
    `dst = client.users.hours(target_user)`.
-3. **Already-present key:** `(hour_date_start, hour_hours, hour_status)`,
-   compared as strings. A source hour whose key matches a target hour goes
+3. **Already-present key:** `(hour_date_start, hour_hours)` (hours
+   compared as numbers; status ignored, since the API may change it).
+   Source hours with status `denied` (any case) go in `denied` and are not
+   copied; this is checked first so a denied hour never consumes a target twin. A source hour whose key matches a target hour goes
    in `already_present` and isn't copied. Matching is one-to-one: two
    identical source hours need two matching target hours.
 4. Otherwise `body = to_request(hour)`, then set `user_id = str(target_user)`.
@@ -140,7 +143,7 @@ In `cli/hours.py`. Options: `--dry-run`, plus the global `--yes`/`--json`.
    failure.
 
 With `--json` the command always prints one object on stdout:
-`{"source_user", "target_user", "already_present": [ids], "steps": [... with
+`{"source_user", "target_user", "already_present": [ids], "denied": [ids], "steps": [... with
 body], "results": null | [rows]}`. `results` is `null` on a dry run or when
 there is nothing to copy. Each result row has `description_check` (`kept`,
 `dropped`, `unverified` or `null`). Without `--yes` (and not `--dry-run`) the

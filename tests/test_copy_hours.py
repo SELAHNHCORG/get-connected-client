@@ -143,6 +143,32 @@ def test_plan_copy_skips_hours_target_already_has(client, api):
     assert [s.source.id for s in plan.steps] == [4]
 
 
+def test_plan_copy_match_ignores_status(client, api):
+    twin = {**INDIVIDUAL, "id": "50", "user": {"id": "6"}, "hour_status": "pending"}
+    mock_reads(api, source=[INDIVIDUAL], target=[twin])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    assert [h.id for h in plan.already_present] == [1]
+    assert plan.steps == []
+
+
+def test_plan_copy_skips_denied(client, api):
+    denied = {**INDIVIDUAL, "id": "9", "hour_status": "Denied"}
+    mock_reads(api, source=[denied, LINKED])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    assert [h.id for h in plan.denied] == [9]
+    assert [s.source.id for s in plan.steps] == [2]
+
+
+def test_plan_copy_denied_does_not_consume_twin(client, api):
+    twin = {**INDIVIDUAL, "id": "50", "user": {"id": "6"}}
+    denied = {**INDIVIDUAL, "id": "9", "hour_status": "denied"}
+    mock_reads(api, source=[denied, INDIVIDUAL], target=[twin])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    assert [h.id for h in plan.denied] == [9]
+    assert [h.id for h in plan.already_present] == [1]
+    assert plan.steps == []
+
+
 def test_plan_copy_carries_description_on_individual_and_linked(client, api):
     individual = {**INDIVIDUAL, "hour_description": "sorted cans"}
     linked = {**LINKED, "hour_description": "sorted cans"}
@@ -414,6 +440,24 @@ def test_cli_copy_table_shows_created(api, cli_env):
     result = runner.invoke(app, ["--yes", "hours", "copy", "5", "6"])
     assert result.exit_code == 0, result.output
     assert "created" in result.stdout
+
+
+def test_cli_copy_denied_not_posted_and_listed(api, cli_env):
+    denied = {**INDIVIDUAL, "id": "9", "hour_status": "denied"}
+    mock_reads(api, source=[denied, LINKED])
+    post = api.post("/hours").mock(side_effect=[created(101)])
+    result = runner.invoke(app, ["--json", "--yes", "hours", "copy", "5", "6"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["denied"] == [9]
+    assert post.call_count == 1
+
+
+def test_cli_copy_table_lists_denied(api, cli_env):
+    denied = {**INDIVIDUAL, "id": "9", "hour_status": "denied"}
+    mock_reads(api, source=[denied])
+    result = runner.invoke(app, ["hours", "copy", "5", "6"])
+    assert result.exit_code == 0, result.output
+    assert "Denied, not copied: 9" in result.stderr
 
 
 def test_cli_copy_run_lists_already_present(api, cli_env):

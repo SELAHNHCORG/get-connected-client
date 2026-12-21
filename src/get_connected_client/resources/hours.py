@@ -63,13 +63,16 @@ class CopyPlan:
     """What :meth:`Hours.copy` will do, worked out by :meth:`Hours.plan_copy`.
 
     ``already_present`` holds the source hours the target already has (same
-    start, hours and status), which are not copied again.
+    start and hours; status is ignored, since the API may change it), which
+    are not copied again. ``denied`` holds the source hours with status
+    ``denied``, which are never copied.
     """
 
     source_user: int
     target_user: int
     steps: list[CopyStep]
     already_present: list[Hour]
+    denied: list[Hour]
 
 
 @dataclass(frozen=True)
@@ -113,10 +116,11 @@ def _new_id(created: Hour | dict[str, Any] | None) -> int | None:
     return None
 
 
-def _hour_key(hour: Hour) -> tuple[str, str, str]:
+def _hour_key(hour: Hour) -> tuple[str, str]:
     """What makes two hours "the same" for :meth:`Hours.plan_copy`'s skip.
 
-    ``hour_hours`` is compared as a number, so ``"3"`` equals ``"3.00"``; a
+    The start and the hours; status is left out because the API may save a
+    copy under a different status. ``hour_hours`` is compared as a number, so ``"3"`` equals ``"3.00"``; a
     value that is not a number is compared as written.
     """
     raw = hour.hour_hours or ""
@@ -124,7 +128,7 @@ def _hour_key(hour: Hour) -> tuple[str, str, str]:
         hours = format(Decimal(raw).normalize(), "f")
     except InvalidOperation:
         hours = raw
-    return (hour.hour_date_start or "", hours, hour.hour_status or "")
+    return (hour.hour_date_start or "", hours)
 
 
 def _need_description(need: NeedMini, original: str | None) -> str:
@@ -247,8 +251,12 @@ class Hours(
         stand-alone copy prefixes it with the need name); :meth:`to_request`
         does not include it, so ``plan_copy`` adds it.
 
-        A source hour the target already has -- same ``hour_date_start``,
-        ``hour_hours`` and ``hour_status``, matched one-to-one -- goes to
+        A source hour whose ``hour_status`` is ``denied`` (any case) is not
+        copied; it goes to :attr:`CopyPlan.denied`. This is decided before the
+        next check, so a denied hour never uses up a twin on the target.
+
+        A source hour the target already has -- same ``hour_date_start`` and
+        ``hour_hours``, whatever the status, matched one-to-one -- goes to
         :attr:`CopyPlan.already_present` instead, so a re-run copies only
         what is missing.
 
@@ -266,7 +274,11 @@ class Hours(
         responses: dict[int, int | None] = {}
         steps: list[CopyStep] = []
         skipped: list[Hour] = []
+        denied: list[Hour] = []
         for hour in source:
+            if (hour.hour_status or "").lower() == "denied":
+                denied.append(hour)
+                continue
             key = _hour_key(hour)
             if present[key]:
                 present[key] -= 1
@@ -299,6 +311,7 @@ class Hours(
             target_user=target_user,
             steps=steps,
             already_present=skipped,
+            denied=denied,
         )
 
     def _response_of(self, need_id: int, user_id: int) -> int | None:
