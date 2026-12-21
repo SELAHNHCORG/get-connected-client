@@ -1,0 +1,57 @@
+{
+  "planPath": ".agents/docs/superpowers/plans/2026-12-21-copy-hours.md",
+  "tasks": [
+    {
+      "id": 0,
+      "subject": "Task 1: Live check that POST /hours keeps hour_description",
+      "status": "completed",
+      "description": "**Goal:** Controller only, after the user names a test user id and approves. Create a probe hour with hour_description, GET it back, delete it, record findings in the spec. Stop if the description is dropped.\n\nSee plan section 'Task 1: Live check that POST /hours keeps hour_description'.\n\n```json:metadata\n{\"files\": [\".agents/docs/superpowers/specs/2026-12-21-copy-hours-design.md\"], \"verifyCommand\": \"uv run galaxy --json hours get <new-id>\"}\n```"
+    },
+    {
+      "id": 1,
+      "subject": "Task 2: plan_copy and the copy types",
+      "status": "completed",
+      "description": "**Goal:** CopyKind/CopyStep/CopyPlan/CopyResult + Hours.plan_copy; NOT_ENDPOINTS gains plan_copy, copy.\n\nSee plan section 'Task 2: plan_copy and the copy types'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/resources/hours.py\", \"tests/conftest.py\", \"tests/test_copy_hours.py\"], \"verifyCommand\": \"just test tests/test_copy_hours.py tests/test_events_hours.py\"}\n```",
+      "blockedBy": [
+        0
+      ]
+    },
+    {
+      "id": 2,
+      "subject": "Task 3: Hours.copy runs a plan",
+      "status": "completed",
+      "description": "**Goal:** POST each step, record failures, re-fetch stand-alone copies for description_dropped, ReadOnlyError propagates.\n\nSee plan section 'Task 3: Hours.copy runs a plan'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/resources/hours.py\", \"tests/test_copy_hours.py\"], \"verifyCommand\": \"just test tests/test_copy_hours.py\"}\n```",
+      "blockedBy": [
+        1
+      ]
+    },
+    {
+      "id": 3,
+      "subject": "Task 4: galaxy hours copy CLI command",
+      "status": "completed",
+      "description": "**Goal:** Plan table/JSON, --dry-run, one confirm, results, exit 1 on failure, stderr warning on dropped description.\n\nSee plan section 'Task 4: galaxy hours copy CLI command'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/cli/hours.py\", \"tests/test_copy_hours.py\", \"tests/test_events_hours.py\"], \"verifyCommand\": \"just test tests/test_copy_hours.py tests/test_events_hours.py\"}\n```",
+      "blockedBy": [
+        2
+      ]
+    },
+    {
+      "id": 4,
+      "subject": "Task 5: Docs",
+      "status": "completed",
+      "description": "**Goal:** Copying hours section in doc/source/cli.rst.\n\nSee plan section 'Task 5: Docs'.\n\n```json:metadata\n{\"files\": [\"doc/source/cli.rst\"], \"verifyCommand\": \"just check-docs\"}\n```",
+      "blockedBy": [
+        3
+      ]
+    },
+    {
+      "id": 5,
+      "subject": "Task 6: Full checks",
+      "status": "completed",
+      "description": "**Goal:** just check, check-types, test all clean.\n\nSee plan section 'Task 6: Full checks'.\n\n```json:metadata\n{\"files\": [], \"verifyCommand\": \"just check && just check-types && just test\"}\n```",
+      "blockedBy": [
+        4
+      ]
+    }
+  ],
+  "lastUpdated": "2026-12-21T21:00:00Z"
+}

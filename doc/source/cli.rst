@@ -156,6 +156,44 @@ Both commands are blocked by ``--read-only`` -- see :doc:`configuration`.
    :width: 100
    :convert-png: latex
 
+Copying hours between users
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``galaxy hours copy SOURCE_USER TARGET_USER`` re-creates every hour of one
+user on another -- for example when a volunteer has two accounts. The
+source's hours are left alone, and denied hours are not copied. Run it with
+``--dry-run`` first to see the plan; nothing is written. With ``--json`` one
+object is printed on stdout: ``source_user``, ``target_user``,
+``already_present`` and ``denied`` (ids), ``steps`` (with request bodies) and
+``results`` (``null`` on a dry run or when there is nothing to copy,
+otherwise one row per step). Without ``--yes`` the plan table
+is shown on stderr before the confirmation prompt.
+
+Each hour is copied one of three ways:
+
+* **individual** -- an hour not logged against a need, copied as-is.
+* **linked** -- a need hour where the target has also responded to that
+  need; the copy is attached to the target's response.
+* **standalone** -- a need hour where the target never responded to the
+  need. The API refuses a need hour without a response, so the copy is a
+  plain hour.
+
+Every copy keeps the source's description. A standalone copy's description
+is ``Need: <need title> - <original description>``, or just
+``Need: <need title>`` if the original had none. After a standalone copy is
+created it is read back; a warning is printed if the server did not keep the
+description, or if that could not be checked (neither counts as a failure).
+
+Hours the target already has -- same start and hours (the status is
+ignored, as the API may change it), with hours compared as numbers so ``3``
+equals ``3.00`` -- are skipped, so running the
+command again copies only what is missing. A failed hour doesn't stop the
+rest; the command exits 1 if any failed.
+
+Not copied: the end date (the server computes it from the start and hours),
+source (copies are marked "Galaxy API Insert" by the server), parent, type
+and original creation time.
+
 ``responses`` -- manage responses (need sign-ups)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

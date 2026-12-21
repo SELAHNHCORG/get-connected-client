@@ -585,7 +585,7 @@ def test_cli_hours_write_emits_json(api, cli_env):
 
 def test_cli_hours_help_lists_every_command():
     out = runner.invoke(app, ["hours", "--help"]).output
-    for command in ("list", "get", "create", "update", "delete"):
+    for command in ("list", "get", "create", "update", "delete", "copy"):
         assert command in out
 
 
