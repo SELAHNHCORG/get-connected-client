@@ -37,8 +37,8 @@ untouched.
   that need"**.
 - `hour_description` is on the read object but **not in the request
   schema**. Whether POST keeps it is unverified.
-- These read fields can't be written and are lost on copy: `hour_date_end`,
-  `hour_source`, `hour_parent`, `hour_type`, `created_at`.
+- These aren't copied (not writable, or server-computed): the end date,
+  source, parent, type and original creation time.
 - `GET /users/{id}/hours` takes no paging parameters, so
   `users.hours(id)` returns the whole list.
 - `GET /needs/{id}/responses` lists a need's responses with their `user`, so
@@ -139,7 +139,14 @@ In `cli/hours.py`. Options: `--dry-run`, plus the global `--yes`/`--json`.
 5. Exit 1 if any step failed. A dropped description is a warning, not a
    failure.
 
-`--json` prints the plan (dry run) or the results as JSON.
+With `--json` the command always prints one object on stdout:
+`{"source_user", "target_user", "already_present": [ids], "steps": [... with
+body], "results": null | [rows]}`. `results` is `null` on a dry run or when
+there is nothing to copy. Each result row has `description_check` (`kept`,
+`dropped`, `unverified` or `null`). Without `--yes` (and not `--dry-run`) the
+plan table goes to stderr before the confirmation, so the operator sees what
+they approve. Status lines ("nothing to copy", already-present ids) go to
+stderr, and no plan table is printed when there are no steps.
 
 ## Error handling
 

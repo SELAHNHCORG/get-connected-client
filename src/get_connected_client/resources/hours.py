@@ -38,6 +38,17 @@ class CopyKind(str, Enum):
     STANDALONE = "standalone"
 
 
+class DescriptionCheck(str, Enum):
+    """Whether a stand-alone copy's ``hour_description`` was read back intact."""
+
+    #: The re-read hour has the description that was sent.
+    KEPT = "kept"
+    #: The re-read succeeded and the description differs: the server dropped it.
+    DROPPED = "dropped"
+    #: No id came back, or the re-read failed, so nothing is known.
+    UNVERIFIED = "unverified"
+
+
 @dataclass(frozen=True)
 class CopyStep:
     """One hour :meth:`Hours.copy` will POST: the source row and its new body."""
@@ -65,9 +76,13 @@ class CopyPlan:
 class CopyResult:
     """The outcome of one :class:`CopyStep`.
 
-    ``error`` is set when the POST failed. ``description_dropped`` is set on a
-    stand-alone copy whose re-fetched record lacks the ``hour_description``
-    that was sent -- the field is not in the API's request schema.
+    ``error`` is set when the POST failed. ``description_check`` is ``None``
+    for a step that is not stand-alone and for a failed step. For a created
+    stand-alone copy it says whether the ``hour_description`` that was sent
+    (the field is not in the API's request schema) was read back:
+    :attr:`DescriptionCheck.DROPPED` only when the re-read succeeded and the
+    text differs, :attr:`DescriptionCheck.UNVERIFIED` when no id came back or
+    the re-read failed.
 
     ``error`` is a :class:`GalaxyError` for a refused POST. A pydantic
     ``ValidationError`` means the API answered with a body the model rejects,
@@ -78,7 +93,7 @@ class CopyResult:
     step: CopyStep
     created: Hour | dict[str, Any] | None = None
     error: Exception | None = None
-    description_dropped: bool = False
+    description_check: DescriptionCheck | None = None
 
     @property
     def created_id(self) -> int | None:
@@ -237,9 +252,9 @@ class Hours(
         :attr:`CopyPlan.already_present` instead, so a re-run copies only
         what is missing.
 
-        Lost on copy, because the request schema cannot carry them:
-        ``hour_date_end``, ``hour_source``, ``hour_parent``, ``hour_type``
-        and the original ``created_at``.
+        Not copied, because the request schema cannot carry them (or the
+        server computes them): the end date, source, parent, type and the
+        original creation time.
 
         :raises ValueError: *source_user* and *target_user* are the same.
         """
@@ -316,20 +331,23 @@ class Hours(
             except (GalaxyError, ValidationError) as error:
                 results.append(CopyResult(step=step, error=error))
                 continue
-            dropped = step.kind is CopyKind.STANDALONE and not self._kept(
-                _new_id(created), step.body.get("hour_description", "")
-            )
+            check = None
+            if step.kind is CopyKind.STANDALONE:
+                check = self._kept(
+                    _new_id(created), step.body.get("hour_description", "")
+                )
             results.append(
-                CopyResult(step=step, created=created, description_dropped=dropped)
+                CopyResult(step=step, created=created, description_check=check)
             )
         return results
 
-    def _kept(self, hour_id: int | None, description: str) -> bool:
-        """Whether hour *hour_id* reads back with *description*."""
+    def _kept(self, hour_id: int | None, description: str) -> DescriptionCheck:
+        """Re-read hour *hour_id* and compare its description with *description*."""
         if hour_id is None:
-            return False
+            return DescriptionCheck.UNVERIFIED
         try:
             fetched = self.get(hour_id).hour_description
         except (GalaxyError, ValidationError):
-            return False
-        return " ".join((fetched or "").split()) == " ".join(description.split())
+            return DescriptionCheck.UNVERIFIED
+        same = " ".join((fetched or "").split()) == " ".join(description.split())
+        return DescriptionCheck.KEPT if same else DescriptionCheck.DROPPED

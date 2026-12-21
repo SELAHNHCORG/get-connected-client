@@ -14,9 +14,12 @@ import json
 from typing import Any
 
 import typer
+from pydantic import ValidationError
+from rich.console import Console
+from rich.table import Table
 
 from ..client import MAX_PER_PAGE
-from ..resources.hours import CopyPlan, CopyResult, CopyStep
+from ..resources.hours import CopyPlan, CopyResult, CopyStep, DescriptionCheck
 from ._confirm import confirm_write
 from ._output import (
     OutputFormat,
@@ -205,23 +208,45 @@ def _step_row(step: CopyStep) -> dict[str, Any]:
     }
 
 
-def _plan_json(plan: CopyPlan) -> dict[str, Any]:
+def _print_plan(plan: CopyPlan, target: Console) -> None:
+    """Print the plan's steps as a table on *target*."""
+    table = Table(
+        title=f"Copy hours: user {plan.source_user} -> user {plan.target_user}"
+    )
+    for col in _PLAN_COLUMNS:
+        table.add_column(col)
+    for step in plan.steps:
+        row = _step_row(step)
+        table.add_row(*[str(row[c]) for c in _PLAN_COLUMNS])
+    target.print(table)
+
+
+def _envelope(plan: CopyPlan, results: list[CopyResult] | None) -> dict[str, Any]:
+    """The one JSON object ``--json`` prints, whatever the run did."""
     return {
         "source_user": plan.source_user,
         "target_user": plan.target_user,
-        "steps": [{**_step_row(s), "body": s.body} for s in plan.steps],
         "already_present": [h.id for h in plan.already_present],
+        "steps": [{**_step_row(s), "body": s.body} for s in plan.steps],
+        "results": None if results is None else [_result_row(r) for r in results],
     }
 
 
 def _result_row(result: CopyResult) -> dict[str, Any]:
+    check = result.description_check
     return {
         "source_id": result.step.source.id,
         "kind": result.step.kind.value,
         "new_id": result.created_id,
         "error": str(result.error) if result.error else None,
-        "description_dropped": result.description_dropped,
+        "description_check": check.value if check else None,
     }
+
+
+def _result_text(result: CopyResult) -> str:
+    if isinstance(result.error, ValidationError):
+        return "error: response unreadable; the hour may exist - re-run to reconcile"
+    return f"error: {result.error}" if result.error else "created"
 
 
 @hours_app.command("copy")
@@ -240,8 +265,8 @@ def copy_hours(
     (same start, hours and status) are skipped, so a re-run copies only what
     is missing. A need hour is attached to the target's response to that
     need; if the target has none, it is copied as a stand-alone hour with
-    the need's name in its description. End date, source and original
-    creation time are not copied: the API cannot write them.
+    the need's name in its description. Not copied: the end date (the server
+    computes it), source, parent, type and original creation time.
     """
     if source_user == target_user:
         raise typer.BadParameter("SOURCE_USER and TARGET_USER must differ.")
@@ -250,24 +275,22 @@ def copy_hours(
     plan = hours.plan_copy(source_user, target_user)
     as_json = state.format is OutputFormat.JSON
 
-    if as_json and (dry_run or not plan.steps):
-        console.print_json(json.dumps(_plan_json(plan), default=str))
-        return
     if not as_json:
-        output(
-            state,
-            [_step_row(s) for s in plan.steps],
-            _PLAN_COLUMNS,
-            title=f"Copy hours: user {source_user} -> user {target_user}",
-        )
+        if plan.steps:
+            _print_plan(plan, console)
         if plan.already_present:
             ids = ", ".join(str(h.id) for h in plan.already_present)
-            console.print(f"Already on the target, skipped: {ids}")
-    if not plan.steps:
-        console.print("nothing to copy")
+            err_console.print(f"Already on the target, skipped: {ids}")
+        if not plan.steps:
+            err_console.print("nothing to copy")
+    if dry_run or not plan.steps:
+        if as_json:
+            console.print_json(json.dumps(_envelope(plan, None), default=str))
         return
-    if dry_run:
-        return
+    if as_json and not state.assume_yes:
+        # stdout is reserved for the JSON object; show the plan on stderr so
+        # the operator sees what they approve.
+        _print_plan(plan, err_console)
 
     confirm_write(
         state,
@@ -277,24 +300,25 @@ def copy_hours(
     results = hours.copy(plan)
 
     if as_json:
-        console.print_json(json.dumps([_result_row(r) for r in results], default=str))
+        console.print_json(json.dumps(_envelope(plan, results), default=str))
     else:
         output(
             state,
-            [
-                {
-                    **_result_row(r),
-                    "result": f"error: {r.error}" if r.error else "created",
-                }
-                for r in results
-            ],
+            [{**_result_row(r), "result": _result_text(r)} for r in results],
             _RESULT_COLUMNS,
         )
     for r in results:
-        if r.description_dropped:
+        origin = f"(from {r.step.source.id})"
+        if r.description_check is DescriptionCheck.DROPPED:
             err_console.print(
-                f"[yellow]warning:[/] hour {r.created_id} (from {r.step.source.id}) "
+                f"[yellow]warning:[/] hour {r.created_id} {origin} "
                 "did not keep its hour_description; the need name was not saved."
+            )
+        elif r.description_check is DescriptionCheck.UNVERIFIED:
+            err_console.print(
+                f"[yellow]warning:[/] could not confirm hour "
+                f"{r.created_id if r.created_id is not None else '?'} {origin} "
+                "kept its hour_description."
             )
     if any(r.error for r in results):
         raise typer.Exit(code=1)
