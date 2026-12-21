@@ -43,6 +43,23 @@ untouched.
   `users.hours(id)` returns the whole list.
 - `GET /needs/{id}/responses` lists a need's responses with their `user`, so
   we can find the target's response.
+- **Observed 2026-12-21** (live probe: hour 21747304 created on a staff
+  account, then soft-deleted):
+  - `POST /hours` **keeps** `hour_description`, both in its own response
+    and on a later `GET`.
+  - `POST /hours` answers with `{"data": {...}}`, the full hour including
+    `id`, so `create()` returns an `Hour`.
+  - The server fills in `hour_date_end` (start + hours) and sets
+    `hour_source` to `"Galaxy API Insert"`, so a copy is marked as
+    API-inserted.
+  - The POST response gives `hour_date_start` without seconds
+    (`2026-12-21 09:00`), but `GET` returns `2026-12-21 09:00:00`. The
+    already-present key compares only `GET`-fetched rows, so it stays
+    consistent.
+  - The raw row has an `hour_response_id` (`"0"` for an individual hour)
+    that the spec and `Hour` model don't list. The copy doesn't need it.
+    It does contradict the `Hours` docstring's "never returned by GET"
+    claim about `response_id`, which should be looked at separately.
 
 ## Design
 
