@@ -4,17 +4,14 @@
     {
       "id": 0,
       "subject": "Task 1: Live checks (controller only)",
-      "status": "pending",
+      "status": "in_progress",
       "description": "**Goal:** Confirm against the real API that the docs are right about renamed fields and omitted fields, and settle how `hour_start` behaves.\n\n**Files:**\n- Modify: `.agents/docs/superpowers/specs/2026-12-21-api-1.9.3-alignment-design.md` (append findings)\n\n**Acceptance Criteria:**\n- [ ] For each read schema, we know which keys the live API sends that differ from 1.9.3.\n- [ ] The user named a test user id and approved the write check before it ran.\n- [ ] We know whether omitted hour fields survive a PUT.\n- [ ] We know what `hour_start` alone and `hour_hours` alone do to the start and end times.\n- [ ] The probe hour is soft-deleted.\n\n**Verify:** the spec has a \"Live findings\" section with a date and the four answers.\n\nSee plan section 'Task 1: Live checks (controller only)'.\n\n```json:metadata\n{\"files\": [\".agents/docs/superpowers/specs/2026-12-21-api-1.9.3-alignment-design.md\"], \"verifyCommand\": \"the spec has a \\\"Live findings\\\" section with a date and the four answers.\", \"acceptanceCriteria\": [\"For each read schema, we know which keys the live API sends that differ from 1.9.3.\", \"The user named a test user id and approved the write check before it ran.\", \"We know whether omitted hour fields survive a PUT.\", \"We know what `hour_start` alone and `hour_hours` alone do to the start and end times.\", \"The probe hour is soft-deleted.\"]}\n```"
     },
     {
       "id": 1,
       "subject": "Task 2: Give `hours copy` its own create body",
-      "status": "pending",
-      "description": "**Goal:** `plan_copy` no longer depends on `to_request`, and descriptions respect the 255-character limit.\n\n**Files:**\n- Modify: `src/get_connected_client/resources/hours.py`\n- Test: `tests/test_copy_hours.py`\n\n**Acceptance Criteria:**\n- [ ] Existing `plan_copy` body tests pass unchanged.\n- [ ] Groups are carried into the copy.\n- [ ] Every copied description is at most 255 characters.\n\n**Verify:** `just test tests/test_copy_hours.py` \u2192 all pass\n\nSee plan section 'Task 2: Give `hours copy` its own create body'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/resources/hours.py\", \"tests/test_copy_hours.py\"], \"verifyCommand\": \"`just test tests/test_copy_hours.py` \\u2192 all pass\", \"acceptanceCriteria\": [\"Existing `plan_copy` body tests pass unchanged.\", \"Groups are carried into the copy.\", \"Every copied description is at most 255 characters.\"]}\n```",
-      "blockedBy": [
-        0
-      ]
+      "status": "completed",
+      "description": "**Goal:** `plan_copy` no longer depends on `to_request`, and descriptions respect the 255-character limit.\n\n**Files:**\n- Modify: `src/get_connected_client/resources/hours.py`\n- Test: `tests/test_copy_hours.py`\n\n**Acceptance Criteria:**\n- [ ] Existing `plan_copy` body tests pass unchanged.\n- [ ] Groups are carried into the copy.\n- [ ] Every copied description is at most 255 characters.\n\n**Verify:** `just test tests/test_copy_hours.py` \u2192 all pass\n\nSee plan section 'Task 2: Give `hours copy` its own create body'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/resources/hours.py\", \"tests/test_copy_hours.py\"], \"verifyCommand\": \"`just test tests/test_copy_hours.py` \\u2192 all pass\", \"acceptanceCriteria\": [\"Existing `plan_copy` body tests pass unchanged.\", \"Groups are carried into the copy.\", \"Every copied description is at most 255 characters.\"]}\n```"
     },
     {
       "id": 2,

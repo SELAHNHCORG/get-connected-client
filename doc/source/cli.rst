@@ -178,7 +178,8 @@ Each hour is copied one of three ways:
   need. The API refuses a need hour without a response, so the copy is a
   plain hour.
 
-Every copy keeps the source's description. A standalone copy's description
+Every copy keeps the source's description, cut to the 255 characters the
+API accepts. A standalone copy's description
 is ``Need: <need title> - <original description>``, or just
 ``Need: <need title>`` if the original had none. After a standalone copy is
 created it is read back; a warning is printed if the server did not keep the

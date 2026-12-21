@@ -189,6 +189,19 @@ def test_plan_copy_trims_description_to_the_api_limit(client, api):
     assert individual.body["hour_description"] == "y" * 255
 
 
+def test_copy_checks_the_trimmed_description(client, api):
+    """The re-read is compared with what was sent, not the longer original."""
+    mock_reads(api, source=[{**STANDALONE, "hour_description": "x" * 300}])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    sent = plan.steps[0].body["hour_description"]
+    api.post("/hours").respond(json={"data": {"id": "100"}})
+    api.get("/hours/100").respond(
+        json={"data": {"id": "100", "hour_description": sent}}
+    )
+    (result,) = client.hours.copy(plan)
+    assert result.description_check is DescriptionCheck.KEPT
+
+
 def test_plan_copy_carries_groups(client, api):
     grouped = {**INDIVIDUAL, "groups": [{"id": "9", "group_title": "Rotary"}]}
     mock_reads(api, source=[grouped])
