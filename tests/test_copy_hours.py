@@ -324,7 +324,9 @@ def test_copy_ignores_whitespace_when_checking_description(client, api):
     plan = client.hours.plan_copy(SOURCE, TARGET)
     api.post("/hours").mock(side_effect=[created(102)])
     api.get("/hours/102").respond(
-        json={"data": {"id": "102", "hour_description": " Need: Coat Drive  - sorting\n"}}
+        json={
+            "data": {"id": "102", "hour_description": " Need: Coat Drive  - sorting\n"}
+        }
     )
     (result,) = client.hours.copy(plan)
     assert not result.description_dropped
