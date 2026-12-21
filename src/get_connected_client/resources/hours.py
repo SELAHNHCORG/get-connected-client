@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Any
 
-from ..exceptions import GalaxyError
+from ..exceptions import GalaxyError, ReadOnlyError
 from ..models.common import NeedMini
 from ..models.hours import Hour
 from .base import (
@@ -288,3 +288,40 @@ class Hours(
             if response.user is not None and response.user.id == user_id:
                 return response.id
         return None
+
+    def copy(self, plan: CopyPlan) -> list[CopyResult]:
+        """POST every step of *plan*, carrying on past a failed one.
+
+        Each failure is recorded on its :class:`CopyResult`; nothing is
+        rolled back. A stand-alone copy is fetched again to check its
+        ``hour_description`` was kept, since that field is not in the
+        request schema.
+
+        :raises ReadOnlyError: the client is read-only. Raised by the first
+            POST, so nothing is written.
+        """
+        results: list[CopyResult] = []
+        for step in plan.steps:
+            try:
+                created = self.create(**step.body)
+            except ReadOnlyError:
+                raise
+            except GalaxyError as error:
+                results.append(CopyResult(step=step, error=error))
+                continue
+            dropped = step.kind is CopyKind.STANDALONE and not self._kept(
+                _new_id(created), step.body["hour_description"]
+            )
+            results.append(
+                CopyResult(step=step, created=created, description_dropped=dropped)
+            )
+        return results
+
+    def _kept(self, hour_id: int | None, description: str) -> bool:
+        """Whether hour *hour_id* reads back with *description*."""
+        if hour_id is None:
+            return False
+        try:
+            return self.get(hour_id).hour_description == description
+        except GalaxyError:
+            return False

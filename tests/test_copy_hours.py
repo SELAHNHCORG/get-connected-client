@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 
 from get_connected_client.cli import app
 from get_connected_client.exceptions import ReadOnlyError, ValidationFailedError
-from get_connected_client.resources.hours import CopyKind
+from get_connected_client.resources.hours import CopyKind, _new_id
 
 runner = CliRunner()
 
@@ -199,3 +199,106 @@ def test_plan_copy_empty_source(client, api):
     api.get(f"/users/{TARGET}/hours").respond(status_code=404)
     plan = client.hours.plan_copy(SOURCE, TARGET)
     assert plan.steps == [] and plan.already_present == []
+
+
+# --------------------------------------------------------------------------
+# copy
+# --------------------------------------------------------------------------
+
+
+def created(id_, **extra):
+    return httpx.Response(201, json={"data": {"id": str(id_), **extra}})
+
+
+def test_copy_posts_every_step_in_order(client, api):
+    mock_reads(api)
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    post = api.post("/hours").mock(
+        side_effect=[created(100), created(101), created(102)]
+    )
+    api.get("/hours/102").respond(
+        json={"data": {"id": "102", "hour_description": "Need: Coat Drive — sorting"}}
+    )
+
+    results = client.hours.copy(plan)
+
+    sent = [json.loads(call.request.content) for call in post.calls]
+    assert sent == [step.body for step in plan.steps]
+    assert [r.created_id for r in results] == [100, 101, 102]
+    assert all(r.error is None for r in results)
+    assert not any(r.description_dropped for r in results)
+
+
+def test_copy_only_refetches_standalone(client, api):
+    mock_reads(api, source=[INDIVIDUAL, LINKED])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    api.post("/hours").mock(side_effect=[created(100), created(101)])
+    results = client.hours.copy(plan)
+    assert not any(r.description_dropped for r in results)
+    assert not any(
+        c.request.url.path.endswith(("/hours/100", "/hours/101")) for c in api.calls
+    )
+
+
+def test_copy_flags_dropped_description(client, api):
+    mock_reads(api, source=[STANDALONE])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    api.post("/hours").mock(side_effect=[created(102)])
+    api.get("/hours/102").respond(json={"data": {"id": "102", "hour_description": ""}})
+    (result,) = client.hours.copy(plan)
+    assert result.error is None
+    assert result.description_dropped
+
+
+def test_copy_flags_dropped_description_when_no_id(client, api):
+    mock_reads(api, source=[STANDALONE])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    api.post("/hours").respond(status_code=201)
+    (result,) = client.hours.copy(plan)
+    assert result.created_id is None
+    assert result.description_dropped
+
+
+def test_copy_flags_dropped_description_when_refetch_fails(client, api):
+    mock_reads(api, source=[STANDALONE])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    api.post("/hours").mock(side_effect=[created(102)])
+    api.get("/hours/102").respond(status_code=404)
+    (result,) = client.hours.copy(plan)
+    assert result.error is None
+    assert result.description_dropped
+
+
+def test_copy_continues_past_a_failure(client, api):
+    mock_reads(api, source=[INDIVIDUAL, LINKED])
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    post = api.post("/hours").mock(
+        side_effect=[
+            httpx.Response(422, json={"message": "The given data was invalid."}),
+            created(101),
+        ]
+    )
+    first, second = client.hours.copy(plan)
+    assert post.call_count == 2
+    assert isinstance(first.error, ValidationFailedError)
+    assert first.created is None
+    assert second.error is None and second.created_id == 101
+
+
+def test_copy_read_only_blocks_before_any_post(client, api, monkeypatch):
+    mock_reads(api)
+    plan = client.hours.plan_copy(SOURCE, TARGET)
+    # No POST route is mocked: the fixture fails any mocked route left
+    # uncalled, and an unmocked POST would raise.
+    monkeypatch.setenv("GALAXY_READ_ONLY", "true")
+    with pytest.raises(ReadOnlyError):
+        client.hours.copy(plan)
+    assert not any(c.request.method == "POST" for c in api.calls)
+
+
+@pytest.mark.parametrize(
+    ("created_value", "expected"),
+    [({"id": "5"}, 5), ({"id": "abc"}, None), ({}, None), (None, None)],
+)
+def test_new_id(created_value, expected):
+    assert _new_id(created_value) == expected
