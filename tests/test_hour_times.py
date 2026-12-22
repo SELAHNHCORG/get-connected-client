@@ -98,9 +98,16 @@ STORED = ("2024-03-01 08:00:00", "2024-03-01 11:30:00", "3.00")
             (True, None),
             id="offset",
         ),
+        pytest.param(
+            {"hour_hours": "1.3333"},
+            STORED,
+            (True, "2024-03-01 09:20:00"),
+            id="rounded-to-the-second",
+        ),
         pytest.param({"hour_hours": "lots"}, STORED, (True, None), id="bad-hours"),
         pytest.param({"hour_hours": "sNaN"}, STORED, (True, None), id="snan"),
         pytest.param({"hour_hours": "1e99"}, STORED, (True, None), id="overflow"),
+        pytest.param({"hour_hours": "1e999999"}, STORED, (True, None), id="infinite"),
         pytest.param(
             {"hour_hours": "2"}, (None, None, "3"), (True, None), id="no-start"
         ),

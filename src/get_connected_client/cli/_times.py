@@ -66,7 +66,7 @@ def _after_hours(begins: datetime | None, hours: Any) -> str | None:
     if begins is None or length is None:
         return None
     try:
-        span = timedelta(hours=float(length))
+        span = timedelta(seconds=round(float(length) * 3600))
     except OverflowError:
         return None
     return _shifted(begins, span)
