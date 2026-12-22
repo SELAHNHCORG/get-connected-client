@@ -166,71 +166,76 @@ jobs:
           name: ${{ env.COVERAGE_FILE }}
           path: ${{ env.COVERAGE_FILE }}
 
-  test-macos:
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-        dependencies:
-          - "lowest-direct"
-          - "highest"
-        exclude:
-          - python-version: "3.11"
-            dependencies: "highest"
-          - python-version: "3.12"
-            dependencies: "lowest-direct"
-          - python-version: "3.13"
-            dependencies: "lowest-direct"
-          - python-version: "3.14"
-            dependencies: "lowest-direct"
-          - python-version: "3.15"
-            dependencies: "lowest-direct"
-    env:
-      COVERAGE_FILE: macos-py${{ matrix.python-version }}.coverage
-      TEST_PYTHON_VERSION: ${{ matrix.python-version }}
-      DEPENDENCY_RESOLUTION: ${{ matrix.dependencies }}
-    steps:
-      - name: Clear Tool cache
-        if: ${{ github.event.inputs.clear_cache == 'true' }}
-        run: sudo rm -rf /opt/hostedtoolcache
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        id: sp
-        with:
-          python-version: ${{ matrix.python-version }}
-          allow-prereleases: true
-      - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
-        with:
-          enable-cache: false
-      - name: Setup Just
-        run: |
-          brew install just
-      - name: install-emacs-macos
-        if: ${{ github.event.inputs.debug == 'true' }}
-        run: |
-          brew install emacs
-      - name: Setup tmate session
-        if: ${{ github.event.inputs.debug == 'true' }}
-        uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113
-        timeout-minutes: 60
-      - name: Run Unit Tests
-        env:
-          TEST_PYTHON: ${{ steps.sp.outputs.python-path }}
-        run: |
-          just test-all -p "$TEST_PYTHON" --resolution "$DEPENDENCY_RESOLUTION"
-      - name: Store coverage files
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ${{ env.COVERAGE_FILE }}
-          path: ${{ env.COVERAGE_FILE }}
+  # 12-22-26 github is experiencing capacity issues with macosx runners
+  # disable these until this is resolved
+  # test-macos:
+  #   runs-on: macos-latest
+  #   strategy:
+  #     fail-fast: false
+  #     matrix:
+  #       python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+  #       dependencies:
+  #         - "lowest-direct"
+  #         - "highest"
+  #       exclude:
+  #         - python-version: "3.11"
+  #           dependencies: "highest"
+  #         - python-version: "3.12"
+  #           dependencies: "lowest-direct"
+  #         - python-version: "3.13"
+  #           dependencies: "lowest-direct"
+  #         - python-version: "3.14"
+  #           dependencies: "lowest-direct"
+  #         - python-version: "3.15"
+  #           dependencies: "lowest-direct"
+  #   env:
+  #     COVERAGE_FILE: macos-py${{ matrix.python-version }}.coverage
+  #     TEST_PYTHON_VERSION: ${{ matrix.python-version }}
+  #     DEPENDENCY_RESOLUTION: ${{ matrix.dependencies }}
+  #   steps:
+  #     - name: Clear Tool cache
+  #       if: ${{ github.event.inputs.clear_cache == 'true' }}
+  #       run: sudo rm -rf /opt/hostedtoolcache
+  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  #       with:
+  #         persist-credentials: false
+  #     - name: Set up Python ${{ matrix.python-version }}
+  #       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+  #       id: sp
+  #       with:
+  #         python-version: ${{ matrix.python-version }}
+  #         allow-prereleases: true
+  #     - name: Install uv
+  #       uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+  #       with:
+  #         enable-cache: false
+  #     - name: Setup Just
+  #       run: |
+  #         brew install just
+  #     - name: install-emacs-macos
+  #       if: ${{ github.event.inputs.debug == 'true' }}
+  #       run: |
+  #         brew install emacs
+  #     - name: Setup tmate session
+  #       if: ${{ github.event.inputs.debug == 'true' }}
+  #       uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113
+  #       timeout-minutes: 60
+  #     - name: Run Unit Tests
+  #       env:
+  #         TEST_PYTHON: ${{ steps.sp.outputs.python-path }}
+  #       run: |
+  #         just test-all -p "$TEST_PYTHON" --resolution "$DEPENDENCY_RESOLUTION"
+  #     - name: Store coverage files
+  #       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+  #       with:
+  #         name: ${{ env.COVERAGE_FILE }}
+  #         path: ${{ env.COVERAGE_FILE }}
 
   coverage-combine:
-    needs: [test-linux, test-windows, test-macos]
+    needs: 
+      - test-linux
+      - test-windows
+    #  - test-macos
     runs-on: ubuntu-latest
     permissions:
       contents: read
