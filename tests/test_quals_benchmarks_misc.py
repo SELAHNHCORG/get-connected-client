@@ -105,14 +105,14 @@ def test_qualification_model_fields():
     qual = Qualification.model_validate(QUALIFICATION_ROW)
     assert qual.id == 11
     assert qual.qualification_title == "Background Check"
-    assert len(Qualification.model_fields) == 15
+    assert len(Qualification.model_fields) == 19
 
 
 def test_qualification_user_model_fields():
     user = QualificationUser.model_validate(QUALIFICATION_USER_ROW)
     assert user.id == 4
     assert user.user_fname == "Mary"
-    assert len(QualificationUser.model_fields) == 7
+    assert len(QualificationUser.model_fields) == 8
 
 
 def test_benchmark_model_fields():
@@ -120,8 +120,8 @@ def test_benchmark_model_fields():
     assert bm.id == 5
     assert bm.benchmark_title == "10 Hours"
     assert len(Benchmark.model_fields) == 12
-    assert "update_at" in Benchmark.model_fields
-    assert "updated_at" not in Benchmark.model_fields
+    assert "updated_at" in Benchmark.model_fields
+    assert "update_at" not in Benchmark.model_fields
 
 
 def test_login_result_nested_user_parses():

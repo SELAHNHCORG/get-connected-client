@@ -69,7 +69,6 @@ def test_agency_model_fields():
         "agency_video",
         "agency_url",
         "agency_ein",
-        "agency_comments",
         "agency_status",
         "agency_latitude",
         "agency_longitude",
@@ -85,7 +84,7 @@ def test_agency_model_fields():
         "updated_at",
     ):
         assert field in Agency.model_fields
-    assert len(Agency.model_fields) == 36
+    assert len(Agency.model_fields) == 35
 
 
 def test_agency_contacts_is_a_list():

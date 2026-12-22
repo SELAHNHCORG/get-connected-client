@@ -35,7 +35,7 @@ RESPONSE_ROW = {
     "id": "7",
     "domain_id": "1",
     "response_status": "confirmed",
-    "response_date_added": "2024-03-01 12:00:00",
+    "created_at": "2024-03-01 12:00:00",
 }
 
 
@@ -90,7 +90,7 @@ def test_need_model_fields():
         "updated_at",
     ):
         assert field in Need.model_fields
-    assert len(Need.model_fields) == 36
+    assert len(Need.model_fields) == 42
 
 
 def test_need_nested_fields_parse():
@@ -135,6 +135,20 @@ def test_to_request_flattens_nested_objects(client):
         "initiative_id": "8",
         "tags": ["Outdoors"],
         "groups": ["7"],
+    }
+
+
+def test_to_request_flattens_interests_and_attributes(client):
+    need = Need.model_validate(
+        {
+            "id": "42",
+            "interests": [{"id": "4", "name": "Food"}, {"name": "no id"}],
+            "attributes": [{"id": "5", "name": "Remote"}, {"id": "6", "name": ""}],
+        }
+    )
+    assert Needs(client).to_request(need) == {
+        "interests": ["4"],
+        "attributes": ["Remote"],
     }
 
 
@@ -184,13 +198,13 @@ def test_response_model_fields():
         "response_phone",
         "response_address",
         "response_note",
-        "response_date_updated",
+        "updated_at",
         "response_source",
         "response_comments",
         "answers",
     ):
         assert field in Response.model_fields
-    assert len(Response.model_fields) == 17
+    assert len(Response.model_fields) == 20
 
 
 def test_response_nested_fields_parse():

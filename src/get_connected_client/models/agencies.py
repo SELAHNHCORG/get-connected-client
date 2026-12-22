@@ -34,7 +34,6 @@ class Agency(GalaxyModel):
     agency_video: str | None = None
     agency_url: str | None = None
     agency_ein: str | None = None
-    agency_comments: str | None = None
     agency_status: str | None = None
     agency_latitude: str | None = None
     agency_longitude: str | None = None

@@ -29,7 +29,7 @@ RESPONSE_ROW = {
     "id": "7",
     "domain_id": "1",
     "response_status": "confirmed",
-    "response_date_added": "2024-03-01 12:00:00",
+    "created_at": "2024-03-01 12:00:00",
 }
 
 TEAM_ROW = {
@@ -133,7 +133,7 @@ def test_group_model_fields():
         "questions_join",
     ):
         assert field in Group.model_fields
-    assert len(Group.model_fields) == 24
+    assert len(Group.model_fields) == 26
 
 
 def test_group_nested_fields_parse():
@@ -207,7 +207,6 @@ def test_response_to_request_derives_ids(client):
         }
     )
     assert Responses(client).to_request(response) == {
-        "response_date_added": "2024-03-01 12:00:00",
         "response_note": "Bring gloves",
         "need_id": "42",
         "user_id": "5",
@@ -220,7 +219,7 @@ def test_response_to_request_without_nested_objects(client):
     """Pins the body a shiftless response produces; the PUT would 422 on the
     missing schedule_ids (see Responses.to_request)."""
     body = Responses(client).to_request(Response.model_validate(RESPONSE_ROW))
-    assert body == {"response_date_added": "2024-03-01 12:00:00"}
+    assert body == {}
 
 
 def test_response_patch_sends_derived_body(client, api):

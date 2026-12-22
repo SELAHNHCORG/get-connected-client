@@ -167,7 +167,7 @@ def responses(ctx: typer.Context, id: int = _ID) -> None:
     output(
         state,
         state.client.needs.responses(id),
-        ["id", "response_status", "response_date_added"],
+        ["id", "response_status", "created_at"],
         title="Responses",
     )
 

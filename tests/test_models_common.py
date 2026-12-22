@@ -64,3 +64,30 @@ def test_need_parses_shift_with_blank_slots():
     )
     assert need.shifts is not None
     assert need.shifts[0].slots is None
+
+
+def test_cause_name_from_either_spelling():
+    from get_connected_client.models import Cause
+
+    assert Cause.model_validate({"id": "1", "name": "Animals"}).name == "Animals"
+    listed = Cause.model_validate({"id": "1", "cause_name": "Animals"})
+    assert listed.name == "Animals"
+
+
+def test_renamed_timestamp_and_old_name_as_extra():
+    from get_connected_client.models import Event
+
+    assert Event.model_validate({"updated_at": "2026-01-01"}).updated_at == "2026-01-01"
+    old = Event.model_validate({"update_at": "2026-01-01"})
+    assert old.updated_at is None
+    assert old.model_extra == {"update_at": "2026-01-01"}
+
+
+def test_event_rsvp_and_need_questions_parse():
+    from get_connected_client.models import EventRsvp, NeedQuestions
+
+    rsvp = EventRsvp.model_validate({"user_id": "4", "status": "maybe"})
+    assert (rsvp.user_id, rsvp.status) == (4, "maybe")
+    asked = NeedQuestions.model_validate({"needResponse": [{"id": "1"}]})
+    assert asked.needResponse[0].id == 1
+    assert asked.initiativeResponse == []

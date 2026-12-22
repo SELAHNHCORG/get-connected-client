@@ -23,7 +23,7 @@ from ._update import REPLACE, run_update
 responses_app = typer.Typer(help="Manage responses.", no_args_is_help=True)
 
 #: Columns for the ``list`` table -- enough to identify a row and act on it.
-LIST_COLUMNS = ["id", "response_status", "response_date_added"]
+LIST_COLUMNS = ["id", "response_status", "created_at"]
 
 _ID = typer.Argument(..., help="ID of the response.")
 

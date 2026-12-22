@@ -6,8 +6,18 @@ ids as strings and pydantic coerces them.
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from .base import GalaxyModel
-from .common import AgencyMini, GroupMini, InitiativeMini, Shift, Tag
+from .common import (
+    AgencyMini,
+    GroupMini,
+    InitiativeMini,
+    Interest,
+    Question,
+    Shift,
+    Tag,
+)
 
 
 class Need(GalaxyModel):
@@ -49,3 +59,20 @@ class Need(GalaxyModel):
     created_at: str | None = None
     background_check_required: str | None = None
     updated_at: str | None = None
+    need_external_id: str | None = None
+    need_age_min: str | None = None
+    need_age_max: str | None = None
+    virtual_need: str | None = None
+    attributes: list[Tag] | None = None
+    interests: list[Interest] | None = None
+
+
+class NeedQuestions(GalaxyModel):
+    """The questions asked at sign-up, as ``GET /needs/{id}/questions`` groups them.
+
+    ``needResponse`` applies to every need on the site; ``initiativeResponse``
+    comes from the need's initiative.
+    """
+
+    needResponse: list[Question] = Field(default_factory=list)
+    initiativeResponse: list[Question] = Field(default_factory=list)

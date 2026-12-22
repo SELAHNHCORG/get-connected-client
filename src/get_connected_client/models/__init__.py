@@ -25,10 +25,10 @@ from .common import (
     TrackMini,
     UserMini,
 )
-from .events import Event
+from .events import Event, EventRsvp
 from .groups import Group, GroupUser
 from .hours import Hour
-from .needs import Need
+from .needs import Need, NeedQuestions
 from .qualifications import Qualification, QualificationUser
 from .responses import Response, ResponseAnswer
 from .teams import Team, TeamMember
@@ -50,6 +50,7 @@ __all__ = [
     "Cause",
     "Cluster",
     "Event",
+    "EventRsvp",
     "Extra",
     "GalaxyModel",
     "Group",
@@ -62,6 +63,7 @@ __all__ = [
     "LoginResult",
     "Need",
     "NeedMini",
+    "NeedQuestions",
     "Qualification",
     "QualificationUser",
     "Question",

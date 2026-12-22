@@ -96,7 +96,7 @@ def test_user_model_fields():
         "updated_at",
     ):
         assert field in User.model_fields
-    assert len(User.model_fields) == 33
+    assert len(User.model_fields) == 34
 
 
 def test_hour_model_nested():
@@ -114,7 +114,7 @@ def test_hour_model_nested():
     assert hour.user and hour.user.user_fname == "Ada"
     assert hour.need and hour.need.need_title == "Sort cans"
     assert hour.groups and hour.groups[0].group_title == "Team"
-    assert len(Hour.model_fields) == 20
+    assert len(Hour.model_fields) == 22
 
 
 def test_hour_groups_tolerates_bare_object():
@@ -127,7 +127,9 @@ def test_hour_groups_tolerates_bare_object():
 
 
 def test_small_user_models():
-    assert BenchmarkMini.model_validate({"id": "1", "update_at": "x"}).update_at == "x"
+    assert (
+        BenchmarkMini.model_validate({"id": "1", "updated_at": "x"}).updated_at == "x"
+    )
     assert UserOneclick.model_validate({"link": "http://x/"}).link == "http://x/"
     opt = UserOptouts.model_validate({"id": "2", "optout_areas": ["blast"]})
     assert opt.optout_areas == ["blast"]

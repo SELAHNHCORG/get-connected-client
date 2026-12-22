@@ -11,11 +11,7 @@ from .common import Tag
 
 
 class Event(GalaxyModel):
-    """eventObject -- an agency event.
-
-    ``update_at`` is spelled that way in the spec -- the API's own typo (see
-    also ``benchmarkMiniObject``), kept verbatim so payloads round-trip.
-    """
+    """eventObject -- an agency event."""
 
     id: int | None = None
     domain_id: int | None = None
@@ -37,4 +33,20 @@ class Event(GalaxyModel):
     event_comments: str | None = None
     tags: list[Tag] | None = None
     created_at: str | None = None
-    update_at: str | None = None
+    updated_at: str | None = None
+    event_country: str | None = None
+    event_status: str | None = None
+    agency_id: int | None = None
+    agency_name: str | None = None
+    agency_status: str | None = None
+
+
+class EventRsvp(GalaxyModel):
+    """eventRsvpObject -- one person's answer to an event invitation."""
+
+    user_id: int | None = None
+    user_fname: str | None = None
+    user_lname: str | None = None
+    user_email: str | None = None
+    status: str | None = None
+    updated_at: str | None = None

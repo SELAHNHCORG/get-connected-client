@@ -75,10 +75,10 @@ def test_event_model_fields():
         "event_comments",
         "tags",
         "created_at",
-        "update_at",
+        "updated_at",
     ):
         assert field in Event.model_fields
-    assert len(Event.model_fields) == 21
+    assert len(Event.model_fields) == 26
 
 
 def test_event_nested_fields_parse():
@@ -95,7 +95,7 @@ def test_event_to_request_renames_tags(client):
                 {"id": "2", "name": "Family"},
                 {"id": "3", "name": ""},
             ],
-            "update_at": "2024-01-01 00:00:00",
+            "updated_at": "2024-01-01 00:00:00",
         }
     )
     assert Events(client).to_request(event) == {

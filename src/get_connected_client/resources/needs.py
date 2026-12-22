@@ -129,8 +129,9 @@ class Needs(
 
         The read object nests what the request schema takes flat:
         ``agency``/``initiative`` objects become ``agency_id``/
-        ``initiative_id``, ``tags`` objects become their names, ``groups``
-        objects become their ids. All ids are sent as strings.
+        ``initiative_id``, ``tags`` and ``attributes`` objects become their
+        names, ``groups`` and ``interests`` objects become their ids. All ids are
+        sent as strings.
 
         ``shifts`` is deliberately **left out**: the read shape
         (``shiftObject``) does not match ``shiftRequestSchema``, and resending
@@ -141,10 +142,9 @@ class Needs(
         mean to.
 
         ``needRequestSchema`` also has write-only fields with no counterpart on
-        the read object -- ``virtual_need``, ``need_hours_description``,
-        ``event_id``, ``interests`` and ``attributes`` -- so a merged update
-        always sends them absent; pass any of these explicitly to
-        :meth:`~get_connected_client.resources.base.UpdateMixin.patch` if you
+        the read object -- ``need_hours_description`` and ``event_id`` -- so a
+        merged update always sends them absent; pass either of these explicitly
+        to :meth:`~get_connected_client.resources.base.UpdateMixin.patch` if you
         rely on them. ``agency_id`` is required by the PUT, but a fetched need
         with no ``agency`` object yields a body without it, so the caller must
         supply ``agency_id=`` explicitly in that case too.
@@ -162,6 +162,10 @@ class Needs(
             body["tags"] = _names(obj.tags)
         if obj.groups is not None:
             body["groups"] = _id_strs(obj.groups)
+        if obj.interests is not None:
+            body["interests"] = _id_strs(obj.interests)
+        if obj.attributes is not None:
+            body["attributes"] = _names(obj.attributes)
         return body
 
     # -- responses ----------------------------------------------------

@@ -8,6 +8,10 @@ those to ``int`` on validation.
 
 from __future__ import annotations
 
+from typing import Any
+
+from pydantic import model_validator
+
 from .base import GalaxyModel
 
 
@@ -19,10 +23,21 @@ class Tag(GalaxyModel):
 
 
 class Cause(GalaxyModel):
-    """causeObject."""
+    """causeObject, and causeListObject (``GET /causes``).
+
+    ``GET /causes`` sends the name as ``cause_name``; the per-user and
+    per-agency lists send ``name``. Both are read into :attr:`name`.
+    """
 
     id: int | None = None
     name: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_from_cause_name(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "name" not in data and "cause_name" in data:
+            return {**data, "name": data["cause_name"]}
+        return data
 
 
 class Cluster(GalaxyModel):
@@ -82,6 +97,7 @@ class Shift(GalaxyModel):
     end: str | None = None
     duration: str | None = None
     slots: int | None = None
+    external_id: str | None = None
 
 
 class TrackMini(GalaxyModel):
@@ -93,11 +109,7 @@ class TrackMini(GalaxyModel):
 
 
 class BenchmarkMini(GalaxyModel):
-    """benchmarkMiniObject.
-
-    ``update_at`` is spelled that way in the spec -- the API's own typo, kept
-    verbatim so payloads round-trip.
-    """
+    """benchmarkMiniObject."""
 
     id: int | None = None
     benchmark_status: str | None = None
@@ -107,7 +119,7 @@ class BenchmarkMini(GalaxyModel):
     benchmark_date_start: str | None = None
     benchmark_date_end: str | None = None
     created_at: str | None = None
-    update_at: str | None = None
+    updated_at: str | None = None
 
 
 class UserMini(GalaxyModel):
@@ -158,3 +170,4 @@ class TeamMini(GalaxyModel):
     id: int | None = None
     domain_id: int | None = None
     team_name: str | None = None
+    reservedSlots: int | None = None
