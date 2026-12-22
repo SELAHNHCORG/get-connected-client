@@ -66,6 +66,9 @@ class PatchPlan:
     #: Required fields whose value came from the record and is ``""``. The
     #: API may answer 422 unless the caller passes them explicitly.
     blank_required: list[str] = field(default_factory=list)
+    #: Required fields ``body`` takes from the record because the caller did
+    #: not supply them, sorted.
+    carried: list[str] = field(default_factory=list)
 
 
 def _same(a: Any, b: Any) -> bool:
@@ -505,6 +508,7 @@ class UpdateMixin(Resource[M]):
             blank_required=sorted(
                 k for k, v in required.items() if v == "" and k not in supplied
             ),
+            carried=sorted(required.keys() - supplied.keys()),
         )
 
     def patch(self, id: int, **fields: Any) -> M | dict[str, Any] | None:

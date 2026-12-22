@@ -745,3 +745,19 @@ def test_cli_help_lists_every_command():
         "remove-qualification",
     ):
         assert command in out
+
+
+def test_cli_questions_table(api, cli_env):
+    question = {"q_type": "input", "q_status": "active"}
+    api.get("/needs/42/questions").respond(
+        json={
+            "data": {
+                "needResponse": [{"id": "1", "q_label": "Size", **question}],
+                "initiativeResponse": [{"id": "2", "q_label": "Why", **question}],
+            }
+        }
+    )
+    result = runner.invoke(app, ["needs", "questions", "42"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    for text in ("asked_for", "needResponse", "initiativeResponse", "Size", "Why"):
+        assert text in result.output

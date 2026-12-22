@@ -45,9 +45,13 @@ class Teams(
     ) -> Any:
         """Sign *member* (a user id) up for the team's need.
 
-        :param sch_id: the shift to sign them up for; an active shift of the
+        Both options apply only to a new sign-up: a user already signed up
+        with the team keeps their shift and leader flag (an inactive sign-up is
+        reactivated).
+
+        :param sch_id: the shift for a new sign-up; an active shift of the
             team's need.
-        :param leader: make them a team leader.
+        :param leader: make a new sign-up a team leader.
         """
         body: dict[str, Any] = {"sch_id": sch_id}
         if leader:

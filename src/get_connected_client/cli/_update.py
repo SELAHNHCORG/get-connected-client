@@ -57,6 +57,19 @@ def _no_changes(state: Any, message: str) -> None:
         err_console.print(message)
 
 
+def reject_id(fields: dict[str, Any]) -> None:
+    """Refuse an ``id`` among the fields to send.
+
+    :raises typer.BadParameter: *fields* names ``id``; the row is chosen by the
+        positional argument, and a body ``id`` would be sent as data.
+    """
+    if "id" in fields:
+        raise typer.BadParameter(
+            "must not set 'id'; the record is chosen by the ID argument",
+            param_hint="--data",
+        )
+
+
 def run_update(
     state: Any, resource: _Updatable, id: int, fields: dict[str, Any], *, replace: bool
 ) -> None:
@@ -72,14 +85,9 @@ def run_update(
     :param resource: a namespace with ``required_fields``, ``url``,
         ``prepare_patch`` and ``update`` (any
         :class:`~get_connected_client.resources.base.UpdateMixin`).
-    :raises typer.BadParameter: *fields* names ``id``; the row is chosen by
-        the positional argument, and a body ``id`` would be sent as data.
+    :raises typer.BadParameter: *fields* names ``id`` (see :func:`reject_id`).
     """
-    if "id" in fields:
-        raise typer.BadParameter(
-            "must not set 'id'; the record is chosen by the ID argument",
-            param_hint="--data",
-        )
+    reject_id(fields)
     if not fields:
         _no_changes(state, "[yellow]Nothing to update:[/] name at least one field.")
         return

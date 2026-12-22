@@ -128,10 +128,17 @@ def add_member(
     ctx: typer.Context,
     id: int = _ID,
     member: int = _MEMBER,
-    sch_id: int = typer.Option(..., "--sch-id", help="ID of the shift to sign up for."),
-    leader: bool = typer.Option(False, "--leader", help="Make them a team leader."),
+    sch_id: int = typer.Option(
+        ..., "--sch-id", help="ID of the shift for a new sign-up."
+    ),
+    leader: bool = typer.Option(
+        False, "--leader", help="Make a new sign-up a team leader."
+    ),
 ) -> None:
-    """Sign a user up for the team's need as a member."""
+    """Sign a user up for the team's need as a member.
+
+    Someone already signed up with the team keeps their shift and leader flag.
+    """
     state = get_state(ctx)
     fields = {"sch_id": sch_id, **({"leader": "Yes"} if leader else {})}
     confirm_write(state, f"POST {state.client.teams.url(id, 'member', member)}", fields)

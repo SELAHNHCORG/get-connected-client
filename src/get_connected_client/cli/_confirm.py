@@ -74,6 +74,18 @@ def warn_blank_required(plan: PatchPlan) -> None:
         )
 
 
+def warn_end_unchanged() -> None:
+    """Say that an hour record's end time will not move with the update.
+
+    Like :func:`warn_missing_required`: stderr, with or without ``--yes``, and
+    never blocking.
+    """
+    err_console.print(
+        "[yellow]Warning:[/] the end time was left unchanged: it could not be "
+        "worked out from the start and hours. Pass hour_date_end in --data to set it."
+    )
+
+
 def confirm_patch(state: Any, description: str, plan: PatchPlan) -> None:
     """Show only what a merged update changes and require consent.
 
@@ -95,8 +107,7 @@ def confirm_patch(state: Any, description: str, plan: PatchPlan) -> None:
     if state.assume_yes:
         return
     # Not every endpoint requires fields, and the caller may have named them all.
-    unlisted = plan.body.keys() - {change.field for change in plan.changes}
-    suffix = " (with the record's required fields)" if unlisted else ""
+    suffix = " (with the record's required fields)" if plan.carried else ""
     console.print(f"[bold red]About to write to the API:[/] {description}{suffix}")
     table = Table(show_header=True, header_style="bold", box=None, pad_edge=False)
     table.add_column("field", overflow="fold")

@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
+import typer
 import yaml
 from typer.testing import CliRunner
 
@@ -891,3 +892,21 @@ def test_cli_responses_update_has_no_team_option(api, cli_env):
     result = runner.invoke(app, ["--yes", "responses", "update", "7", "--team-id", "3"])
     assert result.exit_code == 2
     assert not api.calls
+
+
+def test_cli_teams_add_member_prompt_matches_body(api, cli_env):
+    route = api.post("/teams/3/member/4").respond(status_code=201)
+    args = ["teams", "add-member", "3", "4", "--sch-id", "99", "--leader"]
+    result = runner.invoke(app, args, input="y\n")
+    assert result.exit_code == 0, result.output
+    shown = result.output.split("Proceed?")[0]
+    body = json.loads(route.calls.last.request.content)
+    assert json.loads(shown[shown.index("{") : shown.rindex("}") + 1]) == body
+
+
+def test_add_member_says_it_applies_to_new_sign_ups_only():
+    command = typer.main.get_command(app).commands["teams"].commands["add-member"]
+    helps = {param.name: getattr(param, "help", "") for param in command.params}
+    assert "new sign-up" in helps["sch_id"]
+    assert "new sign-up" in helps["leader"]
+    assert "new sign-up" in " ".join(Teams.add_member.__doc__.split())

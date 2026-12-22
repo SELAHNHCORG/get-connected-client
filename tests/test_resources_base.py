@@ -150,6 +150,14 @@ def test_prepare_patch_sends_only_required_and_supplied(client, api):
     assert plan.body == {"name": "old", "colour": "red"}
 
 
+def test_prepare_patch_names_the_carried_fields(client, api):
+    """Carried: required fields taken from the record, not the caller's own."""
+    api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "same"}})
+    widgets = RequestWidgets(client)
+    assert widgets.prepare_patch(5, colour="red").carried == ["name"]
+    assert widgets.prepare_patch(5, name="same", colour="red").carried == []
+
+
 def test_prepare_patch_unchanged_value_is_not_a_change(client, api):
     api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "same"}})
     plan = RequestWidgets(client).prepare_patch(5, name="same")
