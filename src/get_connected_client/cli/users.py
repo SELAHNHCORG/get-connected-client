@@ -119,10 +119,13 @@ def create_user(
         None, "--data", help="JSON object of any further user_* fields."
     ),
 ) -> None:
-    """Create a user."""
+    """Create a user.
+
+    The site's welcome email is sent to them unless the site skips that template.
+    """
     state = get_state(ctx)
     fields = _user_fields(data, fname, lname, email)
-    confirm_write(state, f"POST {state.client.users.url()}", fields)
+    confirm_write(state, f"POST {state.client.users.url()} (sends mail)", fields)
     output_result(state, state.client.users.create(**fields))
 
 

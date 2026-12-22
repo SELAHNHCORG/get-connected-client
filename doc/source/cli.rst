@@ -178,6 +178,9 @@ Each hour is copied one of three ways:
   need. The API refuses a need hour without a response, so the copy is a
   plain hour.
 
+The API refuses hours linked to a response whose need is archived or canceled,
+so such a linked copy fails and is reported.
+
 Every copy keeps the source's description, cut to the 255 characters the
 API accepts. A standalone copy's description
 is ``Need: <need title> - <original description>``, or just

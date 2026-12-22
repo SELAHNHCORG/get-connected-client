@@ -18,7 +18,7 @@ class Auth(Resource[LoginResult]):
 
     2 of 2 paths, 2 of 2 operations, full coverage of the pair. Combined
     with :class:`~get_connected_client.resources.users.Users`'s 21 of 23, the
-    API is now covered end to end -- 66 of 66 paths across the whole client.
+    API is now covered end to end -- 67 of 67 paths across the whole client.
 
     Both :meth:`login` and :meth:`authenticate` are POSTs and so pass
     through the client's ordinary read-only choke point:
@@ -76,10 +76,9 @@ class Auth(Resource[LoginResult]):
     def authenticate(self, user_email: str, user_password: str) -> list[UserOneclick]:
         """Verify credentials and mint a one-click login link.
 
-        The spec has ``data`` answer with an *array* of
-        :class:`~get_connected_client.models.users.UserOneclick` rows rather
-        than a bare object -- confirmed against ``doc/api.yml``'s
-        ``authenticateResponse``.
+        The spec's ``authenticateResponse`` has ``data`` as one
+        :class:`~get_connected_client.models.users.UserOneclick` object. An
+        array is accepted too, so the result is always a list.
         """
         payload = self._client.request(
             "POST",

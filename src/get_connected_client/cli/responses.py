@@ -126,10 +126,14 @@ def update_response(
     ctx: typer.Context,
     id: int = _ID,
     need_id: int | None = typer.Option(
-        None, "--need-id", help="ID of the need being responded to."
+        None,
+        "--need-id",
+        help="ID of the response's need. Identifies it; never moves it.",
     ),
     user_id: int | None = typer.Option(
-        None, "--user-id", help="ID of the responding user."
+        None,
+        "--user-id",
+        help="ID of the response's user. Identifies it; never moves it.",
     ),
     note: str | None = typer.Option(None, "--note", help="Note from the responder."),
     data: str | None = typer.Option(

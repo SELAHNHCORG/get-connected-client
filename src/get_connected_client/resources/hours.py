@@ -276,6 +276,10 @@ class Hours(
           user with no response to it). A need object with no id cannot be
           looked up, so it is stand-alone too.
 
+        The API refuses hours linked to a response whose need is archived or
+        canceled, so such a linked copy fails when :meth:`copy` sends it, and
+        is reported in its :class:`CopyResult`.
+
         An original ``hour_description`` is carried on every kind (a
         stand-alone copy prefixes it with the need name), cut to the 255
         characters the API accepts.

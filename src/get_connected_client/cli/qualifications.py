@@ -131,7 +131,10 @@ def update_qualification(
 @qualifications_app.command("delete")
 @handle_errors
 def delete_qualification(ctx: typer.Context, id: int = _ID) -> None:
-    """Delete a qualification (a soft delete: the record is marked inactive)."""
+    """Delete a qualification (a soft delete: the record is marked inactive).
+
+    It can then no longer be read by ID or restored through the API.
+    """
     state = get_state(ctx)
     confirm_write(state, f"DELETE {state.client.qualifications.url(id)}")
     state.client.qualifications.delete(id)
@@ -146,7 +149,10 @@ def delete_qualification(ctx: typer.Context, id: int = _ID) -> None:
 @qualifications_app.command("users")
 @handle_errors
 def qualification_users(ctx: typer.Context, id: int = _ID) -> None:
-    """List the users who hold a qualification."""
+    """List the users who hold a qualification.
+
+    The id column is the qualification record's ID, not the user ID.
+    """
     state = get_state(ctx)
     output(
         state,

@@ -492,6 +492,14 @@ def test_cli_create_declined_makes_no_request(api, cli_env):
     assert not api.calls
 
 
+def test_cli_create_prompt_says_it_sends_mail(api, cli_env):
+    """POST /users queues the new-member welcome email."""
+    result = runner.invoke(app, ["users", "create", "--email", "a@b.c"], input="n\n")
+    assert result.exit_code != 0
+    assert not api.calls
+    assert "POST /users (sends mail)" in result.output
+
+
 def test_cli_create_confirmed(api, cli_env):
     route = api.post("/users").respond(json={"data": USER_ROW})
     result = runner.invoke(

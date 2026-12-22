@@ -111,6 +111,12 @@ STORED = ("2024-03-01 08:00:00", "2024-03-01 11:30:00", "3.00")
         pytest.param(
             {"hour_hours": "2"}, (None, None, "3"), (True, None), id="no-start"
         ),
+        pytest.param(
+            {"hour_date_start": "9999-12-31 23:00:00"},
+            STORED,
+            (True, None),
+            id="end-past-the-last-date",
+        ),
     ],
 )
 def test_merged_end(fields, stored, expected):

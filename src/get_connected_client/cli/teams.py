@@ -109,7 +109,10 @@ def create_team(
 @teams_app.command("delete")
 @handle_errors
 def delete_team(ctx: typer.Context, id: int = _ID) -> None:
-    """Delete a team (a soft delete: the record is marked inactive)."""
+    """Delete a team (a soft delete: the record is marked inactive).
+
+    This also cancels its members' sign-ups.
+    """
     state = get_state(ctx)
     confirm_write(state, f"DELETE {state.client.teams.url(id)}")
     state.client.teams.delete(id)

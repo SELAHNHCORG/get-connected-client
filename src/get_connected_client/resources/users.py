@@ -76,6 +76,10 @@ class Users(
     Supported filters: ``user_status``, ``user_fname``, ``user_lname``,
     ``user_email``, ``user_fname_like``, ``user_lname_like`` and
     ``user_email_like``.
+
+    :meth:`~get_connected_client.resources.base.CreateMixin.create` sends mail:
+    the site's new-member welcome email goes to the new user, whatever their
+    ``user_status``, unless the site skips that template.
     """
 
     path = "/users"
@@ -276,6 +280,9 @@ class Users(
             *supersedes* whatever was stored before::
 
                 client.users.add_optout(5, ["blast"])
+
+            ``["all"]`` opts the user out of all email, and so does an empty
+            list.
         """
         return self._client.request(
             "POST", self._url(id, "optouts"), json={"optout_areas": optout_areas}
@@ -285,7 +292,8 @@ class Users(
         """Remove areas from this user's opt-out list.
 
         :param optout_areas: unlike :meth:`add_optout`, this names only the
-            areas to lift, leaving the rest of the opt-outs in place.
+            areas to lift, leaving the rest of the opt-outs in place. A list
+            that contains ``"all"``, or is empty, removes every opt-out.
         """
         return self._client.request(
             "DELETE", self._url(id, "optouts"), json={"optout_areas": optout_areas}

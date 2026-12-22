@@ -138,7 +138,9 @@ def update_need(
     title: str | None = typer.Option(None, "--title", help="Need title."),
     body: str | None = typer.Option(None, "--body", help="Need description."),
     agency_id: int | None = typer.Option(
-        None, "--agency-id", help="ID of the agency posting the need."
+        None,
+        "--agency-id",
+        help="ID of the need's agency. Checked, but it does not move the need.",
     ),
     data: str | None = typer.Option(
         None, "--data", help="JSON object of any further need_* fields."

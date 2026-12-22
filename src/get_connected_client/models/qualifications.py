@@ -34,7 +34,11 @@ class Qualification(GalaxyModel):
 
 
 class QualificationUser(GalaxyModel):
-    """qualificationUsersObject -- one user's standing on a qualification."""
+    """qualificationUsersObject -- one user's standing on a qualification.
+
+    ``id`` is the ID of the user's qualification record, not the user ID. The
+    API does not return the user ID; match users by ``user_email``.
+    """
 
     id: int | None = None
     domain_id: int | None = None

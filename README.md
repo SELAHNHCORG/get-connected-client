@@ -15,7 +15,7 @@
 
 A typed Python client, with an optional command line interface, for [Galaxy Digital's](https://www.galaxydigital.com/volunteer-management-software-for-social-service-organizations) [Get
 Connected API](https://api.galaxydigital.com/docs/). It provides a typed, synchronous `GalaxyClient` covering
-all 66 documented API paths through one namespace per resource
+all 67 documented API paths through one namespace per resource
 (`users`, `agencies`, `needs`, `events`, `hours`, `responses`, `teams`,
 `groups`, `qualifications`, `benchmarks`, `clusters`, `lookups`, `auth`).
 The optional `cli` extra adds a `galaxy` command that mirrors it with one

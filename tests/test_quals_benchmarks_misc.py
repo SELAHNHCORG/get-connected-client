@@ -348,6 +348,12 @@ def test_clusters_get_and_update(client, api):
     assert json.loads(route.calls.last.request.content) == {"name": "Downtown"}
 
 
+def test_clusters_write_answering_with_one_object(client, api):
+    api.post("/clusters").respond(json={"data": CLUSTER_ROW})
+    (row,) = Clusters(client).create(name="Downtown")
+    assert row.name == "Downtown"
+
+
 def test_client_attaches_clusters_namespace(client):
     assert isinstance(client.clusters, Clusters)
 

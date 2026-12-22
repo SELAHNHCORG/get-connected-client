@@ -209,6 +209,13 @@ def test_plan_copy_carries_groups(client, api):
     assert step.body["group_ids"] == [9]
 
 
+def test_plan_copy_hour_without_a_start(client, api):
+    undated = {k: v for k, v in INDIVIDUAL.items() if k != "hour_date_start"}
+    mock_reads(api, source=[undated])
+    (step,) = client.hours.plan_copy(SOURCE, TARGET).steps
+    assert "hour_start" not in step.body
+
+
 def test_plan_copy_drops_a_blank_number(client, api):
     mock_reads(api, source=[{**INDIVIDUAL, "hour_miles": ""}])
     (step,) = client.hours.plan_copy(SOURCE, TARGET).steps
