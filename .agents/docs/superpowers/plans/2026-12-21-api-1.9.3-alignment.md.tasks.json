@@ -34,7 +34,7 @@
     {
       "id": 4,
       "subject": "Task 5: Vendor spec 1.9.3, request fields and number types",
-      "status": "in_progress",
+      "status": "completed",
       "description": "**Goal:** `doc/api.yml` is the live file, and request bodies follow it.\n\n**Files:**\n- Modify: `doc/api.yml`, `src/get_connected_client/resources/{base,agencies,benchmarks,events,groups,hours,needs,qualifications,responses,teams,users}.py`\n- Create: `tests/test_model_fields.py`\n- Test: `tests/test_request_fields.py`, `tests/test_resources_base.py`, plus the per-resource files\n\n**Acceptance Criteria:**\n- [ ] The drift script exits 0.\n- [ ] `request_fields`, `required_fields` and `numeric_fields` match the spec for all nine updatable resources; `numeric_fields` matches for teams.\n- [ ] Every model's fields equal its read schema's properties.\n- [ ] `\"2.5\"` is sent as `2.5`, `\"3.00\"` as `3`, and `\"abc\"` unchanged.\n- [ ] `events.rsvps(id)` works, so all 67 paths are covered.\n\n**Verify:** full suite → three `exit 0`; `uv run --no-project --with pyyaml --with httpx python .github/scripts/check_api_drift.py` → `no drift`\n\nSee plan section 'Task 5: Vendor spec 1.9.3, request fields and number types'.\n\n```json:metadata\n{\"files\": [\"doc/api.yml\", \"src/get_connected_client/resources/{base,agencies,benchmarks,events,groups,hours,needs,qualifications,responses,teams,users}.py\", \"tests/test_model_fields.py\", \"tests/test_request_fields.py\", \"tests/test_resources_base.py\"], \"verifyCommand\": \"full suite \\u2192 three `exit 0`; `uv run --no-project --with pyyaml --with httpx python .github/scripts/check_api_drift.py` \\u2192 `no drift`\", \"acceptanceCriteria\": [\"The drift script exits 0.\", \"`request_fields`, `required_fields` and `numeric_fields` match the spec for all nine updatable resources; `numeric_fields` matches for teams.\", \"Every model's fields equal its read schema's properties.\", \"`\\\"2.5\\\"` is sent as `2.5`, `\\\"3.00\\\"` as `3`, and `\\\"abc\\\"` unchanged.\", \"`events.rsvps(id)` works, so all 67 paths are covered.\"]}\n```",
       "blockedBy": [
         3
@@ -43,7 +43,7 @@
     {
       "id": 5,
       "subject": "Task 6: Cluster get/update, event options and list flags",
-      "status": "pending",
+      "status": "in_progress",
       "description": "**Goal:** The remaining new operations and filters for clusters and events, in the library and CLI.\n\n**Files:**\n- Modify: `src/get_connected_client/resources/{base,misc}.py`, `src/get_connected_client/cli/{misc,events}.py`, `tests/live/test_live_write.py`\n- Test: `tests/test_quals_benchmarks_misc.py`, `tests/test_events_hours.py`, `tests/test_resources_base.py`\n\n**Acceptance Criteria:**\n- [ ] `clusters.get`, `clusters.update`, `clusters.create` return `Cluster`, `list[Cluster]`, `list[Cluster]`.\n- [ ] A boolean list filter sends `Yes` for `True` and is omitted for `False`.\n- [ ] `galaxy clusters get|update`, `galaxy events rsvps` and `galaxy events list --show-inactive` work.\n\n**Verify:** `just test tests/test_quals_benchmarks_misc.py tests/test_events_hours.py tests/test_resources_base.py` → all pass\n\nSee plan section 'Task 6: Cluster get/update, event options and list flags'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/resources/{base,misc}.py\", \"src/get_connected_client/cli/{misc,events}.py\", \"tests/live/test_live_write.py\", \"tests/test_quals_benchmarks_misc.py\", \"tests/test_events_hours.py\", \"tests/test_resources_base.py\"], \"verifyCommand\": \"`just test tests/test_quals_benchmarks_misc.py tests/test_events_hours.py tests/test_resources_base.py` \\u2192 all pass\", \"acceptanceCriteria\": [\"`clusters.get`, `clusters.update`, `clusters.create` return `Cluster`, `list[Cluster]`, `list[Cluster]`.\", \"A boolean list filter sends `Yes` for `True` and is omitted for `False`.\", \"`galaxy clusters get|update`, `galaxy events rsvps` and `galaxy events list --show-inactive` work.\"]}\n```",
       "blockedBy": [
         4
@@ -68,5 +68,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-12-21T16:59:50-08:00"
+  "lastUpdated": "2026-12-21T17:09:54-08:00"
 }

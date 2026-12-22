@@ -2,11 +2,10 @@
 
 :func:`confirm_write` shows the body a command will send -- every ``create``,
 every ``delete``, and an ``update --replace`` -- verbatim apart from number
-conversion. :func:`confirm_patch`
-is the merged-``update`` gate: the body on the wire is the required fields plus
-the changes, so it shows only the fields that change, and
-:func:`warn_missing_required` names the required fields the merge could not
-supply, and :func:`warn_blank_required` those it could only supply blank.
+conversion. :func:`confirm_patch` is the merged-``update`` gate: the body on
+the wire is the required fields plus the changes, so it shows only the fields
+that change. :func:`warn_missing_required` names the required fields the record
+could not supply, and :func:`warn_blank_required` those it holds blank.
 """
 
 from __future__ import annotations
@@ -69,7 +68,7 @@ def warn_blank_required(plan: PatchPlan) -> None:
     """
     if plan.blank_required:
         err_console.print(
-            "[yellow]Warning:[/] the record's required fields are blank: "
+            "[yellow]Warning:[/] these required fields are blank on the record: "
             + ", ".join(plan.blank_required)
             + " -- the API may reject them (422). Pass them explicitly."
         )
