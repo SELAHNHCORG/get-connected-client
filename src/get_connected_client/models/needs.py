@@ -6,7 +6,9 @@ ids as strings and pydantic coerces them.
 
 from __future__ import annotations
 
-from pydantic import Field
+from typing import Any
+
+from pydantic import Field, field_validator
 
 from .base import GalaxyModel
 from .common import (
@@ -76,3 +78,8 @@ class NeedQuestions(GalaxyModel):
 
     needResponse: list[Question] = Field(default_factory=list)
     initiativeResponse: list[Question] = Field(default_factory=list)
+
+    @field_validator("needResponse", "initiativeResponse", mode="before")
+    @classmethod
+    def _null_is_empty(cls, value: Any) -> Any:
+        return [] if value is None else value

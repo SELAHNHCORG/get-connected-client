@@ -24,6 +24,7 @@ needs_app = typer.Typer(help="Manage needs.", no_args_is_help=True)
 
 #: Columns for the ``list`` table -- enough to identify a row and act on it.
 LIST_COLUMNS = ["id", "need_title", "need_status", "need_date"]
+RESPONSE_COLUMNS = ["id", "response_status", "created_at"]
 
 _ID = typer.Argument(..., help="ID of the need.")
 #: Module-level singleton so ruff's B008 (immutable-default check) does not
@@ -167,7 +168,7 @@ def responses(ctx: typer.Context, id: int = _ID) -> None:
     output(
         state,
         state.client.needs.responses(id),
-        ["id", "response_status", "created_at"],
+        RESPONSE_COLUMNS,
         title="Responses",
     )
 

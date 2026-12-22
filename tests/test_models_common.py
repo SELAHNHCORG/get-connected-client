@@ -91,3 +91,13 @@ def test_event_rsvp_and_need_questions_parse():
     asked = NeedQuestions.model_validate({"needResponse": [{"id": "1"}]})
     assert asked.needResponse[0].id == 1
     assert asked.initiativeResponse == []
+
+
+def test_need_questions_tolerates_a_null_list():
+    from get_connected_client.models import NeedQuestions
+
+    asked = NeedQuestions.model_validate(
+        {"needResponse": [{"id": "1"}], "initiativeResponse": None}
+    )
+    assert asked.needResponse[0].id == 1
+    assert asked.initiativeResponse == []

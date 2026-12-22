@@ -25,7 +25,7 @@
     {
       "id": 3,
       "subject": "Task 4: Models match the 1.9.3 read schemas",
-      "status": "in_progress",
+      "status": "completed",
       "description": "**Goal:** Every read model has the 1.9.3 field names.\n\n**Files:**\n- Modify: `src/get_connected_client/models/{common,agencies,benchmarks,events,groups,hours,needs,qualifications,responses,users,__init__}.py`, `src/get_connected_client/resources/needs.py`, `src/get_connected_client/cli/{needs,responses}.py`\n- Test: `tests/test_models_common.py` and the model tests listed below\n\n**Acceptance Criteria:**\n- [ ] Renamed fields exist under the new name only; an old name sent by the API is still readable as an extra.\n- [ ] `Cause.name` works for `name` and `cause_name`.\n- [ ] `EventRsvp` and `NeedQuestions` are exported from `get_connected_client.models`.\n\n**Verify:** full suite → three `exit 0`\n\nSee plan section 'Task 4: Models match the 1.9.3 read schemas'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/models/{common,agencies,benchmarks,events,groups,hours,needs,qualifications,responses,users,__init__}.py\", \"src/get_connected_client/resources/needs.py\", \"src/get_connected_client/cli/{needs,responses}.py\", \"tests/test_models_common.py\"], \"verifyCommand\": \"full suite \\u2192 three `exit 0`\", \"acceptanceCriteria\": [\"Renamed fields exist under the new name only; an old name sent by the API is still readable as an extra.\", \"`Cause.name` works for `name` and `cause_name`.\", \"`EventRsvp` and `NeedQuestions` are exported from `get_connected_client.models`.\"]}\n```",
       "blockedBy": [
         2
@@ -34,7 +34,7 @@
     {
       "id": 4,
       "subject": "Task 5: Vendor spec 1.9.3, request fields and number types",
-      "status": "pending",
+      "status": "in_progress",
       "description": "**Goal:** `doc/api.yml` is the live file, and request bodies follow it.\n\n**Files:**\n- Modify: `doc/api.yml`, `src/get_connected_client/resources/{base,agencies,benchmarks,events,groups,hours,needs,qualifications,responses,teams,users}.py`\n- Create: `tests/test_model_fields.py`\n- Test: `tests/test_request_fields.py`, `tests/test_resources_base.py`, plus the per-resource files\n\n**Acceptance Criteria:**\n- [ ] The drift script exits 0.\n- [ ] `request_fields`, `required_fields` and `numeric_fields` match the spec for all nine updatable resources; `numeric_fields` matches for teams.\n- [ ] Every model's fields equal its read schema's properties.\n- [ ] `\"2.5\"` is sent as `2.5`, `\"3.00\"` as `3`, and `\"abc\"` unchanged.\n- [ ] `events.rsvps(id)` works, so all 67 paths are covered.\n\n**Verify:** full suite → three `exit 0`; `uv run --no-project --with pyyaml --with httpx python .github/scripts/check_api_drift.py` → `no drift`\n\nSee plan section 'Task 5: Vendor spec 1.9.3, request fields and number types'.\n\n```json:metadata\n{\"files\": [\"doc/api.yml\", \"src/get_connected_client/resources/{base,agencies,benchmarks,events,groups,hours,needs,qualifications,responses,teams,users}.py\", \"tests/test_model_fields.py\", \"tests/test_request_fields.py\", \"tests/test_resources_base.py\"], \"verifyCommand\": \"full suite \\u2192 three `exit 0`; `uv run --no-project --with pyyaml --with httpx python .github/scripts/check_api_drift.py` \\u2192 `no drift`\", \"acceptanceCriteria\": [\"The drift script exits 0.\", \"`request_fields`, `required_fields` and `numeric_fields` match the spec for all nine updatable resources; `numeric_fields` matches for teams.\", \"Every model's fields equal its read schema's properties.\", \"`\\\"2.5\\\"` is sent as `2.5`, `\\\"3.00\\\"` as `3`, and `\\\"abc\\\"` unchanged.\", \"`events.rsvps(id)` works, so all 67 paths are covered.\"]}\n```",
       "blockedBy": [
         3
@@ -68,5 +68,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-12-21T16:55:32-08:00"
+  "lastUpdated": "2026-12-21T16:59:50-08:00"
 }

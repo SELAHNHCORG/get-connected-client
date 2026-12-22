@@ -1,0 +1,40 @@
+"""Every ``list`` table shows columns its model really has.
+
+``output`` prints a blank cell for a name it does not find, so a renamed field
+would otherwise empty a column without an error.
+"""
+
+import pytest
+
+from get_connected_client import models
+from get_connected_client.cli import (
+    agencies,
+    benchmarks,
+    events,
+    groups,
+    hours,
+    needs,
+    qualifications,
+    responses,
+    teams,
+    users,
+)
+
+COLUMNS = [
+    (agencies.LIST_COLUMNS, models.Agency),
+    (benchmarks.LIST_COLUMNS, models.Benchmark),
+    (events.LIST_COLUMNS, models.Event),
+    (groups.LIST_COLUMNS, models.Group),
+    (hours.LIST_COLUMNS, models.Hour),
+    (needs.LIST_COLUMNS, models.Need),
+    (needs.RESPONSE_COLUMNS, models.Response),
+    (qualifications.LIST_COLUMNS, models.Qualification),
+    (responses.LIST_COLUMNS, models.Response),
+    (teams.LIST_COLUMNS, models.Team),
+    (users.LIST_COLUMNS, models.User),
+]
+
+
+@pytest.mark.parametrize(("columns", "model"), COLUMNS)
+def test_list_columns_are_model_fields(columns, model):
+    assert set(columns) <= set(model.model_fields)
