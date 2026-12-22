@@ -10,13 +10,7 @@ from .base import GalaxyModel
 
 
 class Benchmark(GalaxyModel):
-    """benchmarkObject -- a service milestone volunteers can earn.
-
-    ``update_at`` is spelled that way in the spec -- the API's own typo,
-    kept verbatim so payloads round-trip (see also
-    :class:`~get_connected_client.models.common.BenchmarkMini`, which carries
-    the same typo).
-    """
+    """benchmarkObject -- a service milestone volunteers can earn."""
 
     id: int | None = None
     benchmark_status: str | None = None
@@ -29,4 +23,4 @@ class Benchmark(GalaxyModel):
     benchmark_allow_indv_hours: str | None = None
     benchmark_group_id: int | None = None
     created_at: str | None = None
-    update_at: str | None = None
+    updated_at: str | None = None

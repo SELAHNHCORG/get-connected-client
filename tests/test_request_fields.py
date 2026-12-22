@@ -1,9 +1,10 @@
-"""Every updatable resource's ``request_fields`` matches its PUT schema.
+"""Each resource's field sets match the request schemas.
 
 ``doc/api.yml`` is the vendored source of truth. If Galaxy Digital adds a
 field to a request schema, this test fails until the allowlist catches up,
 which is the point: a stale allowlist would silently drop that field from
-every merged update.
+every merged update. The same goes for ``required_fields``, and for
+``numeric_fields``, which decides what is sent as a JSON number.
 """
 
 import importlib
@@ -24,71 +25,94 @@ from get_connected_client.resources import (
     needs,
     qualifications,
     responses,
+    teams,
     users,
 )
 from get_connected_client.resources.base import UpdateMixin
 
 SPEC = Path(__file__).resolve().parents[1] / "doc" / "api.yml"
 
-PAIRS = [
-    (users.Users, "userRequestSchema"),
-    (needs.Needs, "needRequestSchema"),
-    (events.Events, "eventRequestSchema"),
-    (groups.Groups, "groupRequestSchema"),
-    (hours.Hours, "hourRequestSchema"),
-    (responses.Responses, "responseRequestSchema"),
-    (agencies.Agencies, "agencyRequestSchema"),
-    (qualifications.Qualifications, "qualificationRequestSchema"),
-    (benchmarks.Benchmarks, "benchmarkRequestSchema"),
+#: Every resource with a ``PUT {path}/{id}``.
+UPDATABLE = [
+    users.Users,
+    needs.Needs,
+    events.Events,
+    groups.Groups,
+    hours.Hours,
+    responses.Responses,
+    agencies.Agencies,
+    qualifications.Qualifications,
+    benchmarks.Benchmarks,
 ]
+IDS = [c.__name__ for c in UPDATABLE]
+
+#: Resources whose POST takes a different schema from their PUT.
+CREATE_SCHEMAS = {
+    hours.Hours: "hourRequestSchema",
+    responses.Responses: "responseRequestSchema",
+    teams.Teams: "teamRequestSchema",
+}
 
 
 @pytest.fixture(scope="module")
-def schemas():
+def spec():
     with SPEC.open(encoding="utf-8") as fh:
-        return yaml.safe_load(fh)["components"]["schemas"]
+        return yaml.safe_load(fh)
 
 
-@pytest.mark.parametrize(("cls", "schema"), PAIRS, ids=[c.__name__ for c, _ in PAIRS])
-def test_request_fields_match_spec(schemas, cls, schema):
-    expected = frozenset(schemas[schema]["properties"])
-    assert cls.request_fields == expected, (
-        f"{cls.__name__}.request_fields drifted from {schema}: "
-        f"missing={sorted(expected - cls.request_fields)} "
-        f"extra={sorted(cls.request_fields - expected)}"
-    )
+def _resolve(spec, node):
+    """Follow *node*'s ``$ref``, if it is one."""
+    while "$ref" in node:
+        target = spec
+        for part in node["$ref"].removeprefix("#/").split("/"):
+            target = target[part]
+        node = target
+    return node
 
 
-@pytest.mark.parametrize(("cls", "schema"), PAIRS, ids=[c.__name__ for c, _ in PAIRS])
-def test_required_fields_match_spec(schemas, cls, schema):
-    expected = frozenset(schemas[schema].get("required", ()))
-    assert cls.required_fields == expected, (
-        f"{cls.__name__}.required_fields drifted from {schema}: "
-        f"missing={sorted(expected - cls.required_fields)} "
-        f"extra={sorted(cls.required_fields - expected)}"
-    )
+def _put_schema(spec, cls):
+    """The schema ``PUT {path}/{id}`` takes, as the path declares it."""
+    operation = spec["paths"][f"{cls.path}/{{id}}"]["put"]
+    body = _resolve(spec, operation["requestBody"])
+    return _resolve(spec, body["content"]["application/json"]["schema"])
 
 
-@pytest.mark.parametrize(("cls", "schema"), PAIRS, ids=[c.__name__ for c, _ in PAIRS])
-def test_every_scalar_request_property_is_a_string(schemas, cls, schema):
-    """``Resource.to_request`` stringifies ints on the strength of this.
+@pytest.mark.parametrize("cls", UPDATABLE, ids=IDS)
+def test_request_fields_match_spec(spec, cls):
+    assert cls.request_fields == frozenset(_put_schema(spec, cls)["properties"])
 
-    If this ever fails, the blanket int->str pass in ``_wire`` has to become
-    a per-field decision driven by the spec. Element types inside ``array``
-    and ``object`` properties are deliberately out of scope: ``_wire`` is a
-    top-level pass and does not recurse into them.
-    """
-    offenders = {
-        name: prop.get("type")
-        for name, prop in schemas[schema]["properties"].items()
-        if prop.get("type") not in ("string", "array", "object")
+
+@pytest.mark.parametrize("cls", UPDATABLE, ids=IDS)
+def test_required_fields_match_spec(spec, cls):
+    required = _put_schema(spec, cls).get("required", ())
+    assert cls.required_fields == frozenset(required)
+
+
+def _is_numeric(prop):
+    kind = prop.get("type")
+    if kind == "array":
+        kind = prop.get("items", {}).get("type")
+    return kind in ("integer", "number")
+
+
+@pytest.mark.parametrize("cls", [*UPDATABLE, teams.Teams], ids=[*IDS, "Teams"])
+def test_numeric_fields_match_spec(spec, cls):
+    """``Resource`` sends these as JSON numbers; everything else as declared."""
+    schemas = [_put_schema(spec, cls)] if cls in UPDATABLE else []
+    if cls in CREATE_SCHEMAS:
+        schemas.append(spec["components"]["schemas"][CREATE_SCHEMAS[cls]])
+    expected = {
+        field
+        for schema in schemas
+        for field, prop in schema["properties"].items()
+        if _is_numeric(prop)
     }
-    assert offenders == {}, f"{schema} has non-string scalar properties: {offenders}"
+    assert cls.numeric_fields == expected
 
 
 def test_every_updatable_resource_is_covered():
-    """A new UpdateMixin subclass must be added to PAIRS (and get an allowlist)."""
-    covered = {cls for cls, _ in PAIRS}
+    """A new UpdateMixin subclass must be added to UPDATABLE."""
+    covered = set(UPDATABLE)
     found = set()
     for info in pkgutil.iter_modules(resources.__path__):
         module = importlib.import_module(f"{resources.__name__}.{info.name}")

@@ -6,6 +6,8 @@ ids as strings and pydantic coerces them.
 
 from __future__ import annotations
 
+from typing import Any
+
 from .base import GalaxyModel
 
 
@@ -43,6 +45,7 @@ class User(GalaxyModel):
     user_notes: str | None = None
     user_comments: str | None = None
     user_status: str | None = None
+    user_groups: list[dict[str, Any]] | None = None
     created_at: str | None = None
     updated_at: str | None = None
 
@@ -73,6 +76,7 @@ class UserQualification(GalaxyModel):
     qualification_title: str | None = None
     status: str | None = None
     expires: str | None = None
+    response: str | None = None
 
 
 class UserResponse(GalaxyModel):

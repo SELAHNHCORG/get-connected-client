@@ -20,7 +20,7 @@ from rich.table import Table
 
 from ..client import MAX_PER_PAGE
 from ..resources.hours import CopyPlan, CopyResult, CopyStep, DescriptionCheck
-from ._confirm import confirm_write
+from ._confirm import confirm_write, warn_end_unchanged
 from ._output import (
     OutputFormat,
     console,
@@ -30,7 +30,8 @@ from ._output import (
     output_result,
 )
 from ._state import _merge_fields, get_state, handle_errors
-from ._update import REPLACE, run_update
+from ._times import format_time, merged_end, parse_time, replaced_end
+from ._update import REPLACE, reject_id, run_update
 
 hours_app = typer.Typer(help="Manage hours.", no_args_is_help=True)
 
@@ -64,7 +65,7 @@ def list_hours(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive hour records; omit for the server default.",
+        help="Include inactive hour records; left out by default.",
     ),
 ) -> None:
     """List hour records, paging through every match."""
@@ -74,8 +75,7 @@ def list_hours(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
     )
     output(state, rows, LIST_COLUMNS, title="Hours")
@@ -141,21 +141,79 @@ def create_hour(
     output_result(state, state.client.hours.create(**fields))
 
 
+def _normal_start(start: str) -> str:
+    """``--start`` in the form it is sent, or a usage error.
+
+    The API validates ``hour_start`` but saves ``hour_date_start`` as sent, and
+    the value goes under the second name, so it is checked here.
+    """
+    parsed = parse_time(start)
+    if parsed is None:
+        raise typer.BadParameter(
+            "must be a date and time with no timezone offset, e.g. "
+            "'2024-03-01 08:00:00'",
+            param_hint="--start",
+        )
+    return format_time(parsed)
+
+
+def _with_times(
+    state: Any, id: int, fields: dict[str, Any], *, replace: bool
+) -> dict[str, Any]:
+    """Make an update of the start or the length move the end time too.
+
+    ``PUT /hours/{id}`` ignores ``hour_start``, so it is sent as
+    ``hour_date_start``, and the end is computed by
+    :func:`~get_connected_client.cli._times.merged_end` -- or, with *replace*,
+    which fetches nothing,
+    :func:`~get_connected_client.cli._times.replaced_end`. An ``hour_date_end``
+    from ``--data`` is left alone. Warns when the end should move but cannot
+    be worked out.
+    """
+    fields = dict(fields)
+    if "hour_start" in fields:
+        fields.setdefault("hour_date_start", fields.pop("hour_start"))
+    timed = fields.keys() & {"hour_date_start", "hour_hours"}
+    if "hour_date_end" in fields or not timed:
+        return fields
+    if replace:
+        end = replaced_end(fields)
+    else:
+        record = state.client.hours.get(id)
+        changes, end = merged_end(
+            fields, record.hour_date_start, record.hour_date_end, record.hour_hours
+        )
+        if not changes:
+            return fields
+    if end is not None:
+        fields["hour_date_end"] = end
+    elif fields.get("hour_date_start", "") is not None:  # not a null start
+        warn_end_unchanged()
+    return fields
+
+
 @hours_app.command("update")
 @handle_errors
 def update_hour(
     ctx: typer.Context,
     id: int = _ID,
-    user_id: int | None = typer.Option(
-        None, "--user-id", help="ID of the user the hours belong to."
+    hours: str | None = typer.Option(
+        None,
+        "--hours",
+        help=(
+            "Number of hours; the end becomes the start plus these (with "
+            "--replace, only if --start is also given)."
+        ),
     ),
-    response_id: int | None = typer.Option(
-        None, "--response-id", help="ID of the need response these hours are for."
-    ),
-    hours: str | None = typer.Option(None, "--hours", help="Number of hours."),
     miles: str | None = typer.Option(None, "--miles", help="Number of miles."),
     start: str | None = typer.Option(
-        None, "--start", help="Start datetime, e.g. '2024-03-01 08:00:00'."
+        None,
+        "--start",
+        help=(
+            "Start, 'YYYY-MM-DD HH:MM[:SS]' or a date for midnight, without a "
+            "timezone offset. The end moves with it (with --replace, only if "
+            "--hours is also given)."
+        ),
     ),
     status: str | None = typer.Option(
         None,
@@ -163,17 +221,29 @@ def update_hour(
         help="approved, inactive, pending, denied or entered.",
     ),
     data: str | None = typer.Option(
-        None, "--data", help="JSON object of any further hour_* fields."
+        None,
+        "--data",
+        help="JSON object of any further hour_* fields; dates are sent as written.",
     ),
     replace: bool = REPLACE,
 ) -> None:
-    """Update an hour record, merging the fields you name over the current one."""
+    """Update an hour record, merging the fields you name over the current one.
+
+    A new start moves the end by the same amount; new hours set the end to the
+    start plus those hours. With --replace nothing is fetched, so the end is
+    set only when both are given. A warning says when the end should have moved
+    but could not be worked out.
+    """
     state = get_state(ctx)
+    if start is not None:
+        start = _normal_start(start)
+    fields = _hour_fields(data, None, None, hours, miles, start, status)
+    reject_id(fields)
     run_update(
         state,
         state.client.hours,
         id,
-        _hour_fields(data, user_id, response_id, hours, miles, start, status),
+        _with_times(state, id, fields, replace=replace),
         replace=replace,
     )
 

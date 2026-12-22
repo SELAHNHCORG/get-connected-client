@@ -52,7 +52,7 @@ def list_groups(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive groups; omit for the server default.",
+        help="Include inactive groups; left out by default.",
     ),
 ) -> None:
     """List groups, paging through every match."""
@@ -62,8 +62,7 @@ def list_groups(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
     )
     output(state, rows, LIST_COLUMNS, title="Groups")
@@ -115,10 +114,7 @@ def update_group(
     data: str | None = typer.Option(
         None,
         "--data",
-        help=(
-            "JSON object of any further ug_* fields. ug_type is required by "
-            "the API and never returned, so a merged update must include it."
-        ),
+        help="JSON object of any further ug_* fields.",
     ),
     replace: bool = REPLACE,
 ) -> None:

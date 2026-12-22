@@ -15,6 +15,7 @@ from typing import Any
 import typer
 
 from ..client import MAX_PER_PAGE
+from ..resources.base import _number
 from ._confirm import confirm_write
 from ._output import output, output_one, output_result
 from ._state import _merge_fields, get_state, handle_errors
@@ -24,14 +25,11 @@ needs_app = typer.Typer(help="Manage needs.", no_args_is_help=True)
 
 #: Columns for the ``list`` table -- enough to identify a row and act on it.
 LIST_COLUMNS = ["id", "need_title", "need_status", "need_date"]
+RESPONSE_COLUMNS = ["id", "response_status", "created_at"]
+#: ``asked_for`` is not a field of the question: it names the list it came from.
+QUESTION_COLUMNS = ["id", "asked_for", "q_type", "q_label", "q_status"]
 
 _ID = typer.Argument(..., help="ID of the need.")
-#: Module-level singleton so ruff's B008 (immutable-default check) does not
-#: trip over a mutable ``list[int]`` annotation paired with a call default.
-#: The spec types the ``/needs`` filter as an array, so the flag repeats.
-_AGENCY_ID = typer.Option(
-    None, "--agency-id", help="Only needs from this agency (repeatable)."
-)
 
 
 # ---------------------------------------------------------------------------
@@ -58,12 +56,25 @@ def list_needs(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive needs; omit for the server default.",
+        help="Include inactive needs; left out by default.",
     ),
-    agency_id: list[int] | None = _AGENCY_ID,
+    show_archived: bool = typer.Option(
+        False, "--show-archived", help="Include archived needs."
+    ),
+    show_canceled: bool = typer.Option(
+        False, "--show-canceled", help="Include canceled needs."
+    ),
+    agency_id: int | None = typer.Option(
+        None, "--agency-id", help="Only needs from this agency."
+    ),
     title: str | None = typer.Option(None, "--title", help="Search by need title."),
     status: str | None = typer.Option(
-        None, "--status", help="active, inactive or pending."
+        None,
+        "--status",
+        help=(
+            "active, inactive, pending, archived or canceled; overrides the "
+            "--show options."
+        ),
     ),
 ) -> None:
     """List needs, paging through every match."""
@@ -73,10 +84,11 @@ def list_needs(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
-        agency_id=agency_id or None,
+        show_archived=show_archived,
+        show_canceled=show_canceled,
+        agency_id=agency_id,
         need_title=title,
         need_status=status,
     )
@@ -126,7 +138,9 @@ def update_need(
     title: str | None = typer.Option(None, "--title", help="Need title."),
     body: str | None = typer.Option(None, "--body", help="Need description."),
     agency_id: int | None = typer.Option(
-        None, "--agency-id", help="ID of the agency posting the need."
+        None,
+        "--agency-id",
+        help="ID of the need's agency. Checked, but it does not move the need.",
     ),
     data: str | None = typer.Option(
         None, "--data", help="JSON object of any further need_* fields."
@@ -167,7 +181,7 @@ def responses(ctx: typer.Context, id: int = _ID) -> None:
     output(
         state,
         state.client.needs.responses(id),
-        ["id", "response_status", "response_date_added"],
+        RESPONSE_COLUMNS,
         title="Responses",
     )
 
@@ -177,12 +191,13 @@ def responses(ctx: typer.Context, id: int = _ID) -> None:
 def questions(ctx: typer.Context, id: int = _ID) -> None:
     """List the custom questions asked of volunteers responding to a need."""
     state = get_state(ctx)
-    output(
-        state,
-        state.client.needs.questions(id),
-        ["id", "q_type", "q_label", "q_status"],
-        title="Questions",
-    )
+    asked = state.client.needs.questions(id)
+    rows = [
+        {**question.model_dump(), "asked_for": name}
+        for name in ("needResponse", "initiativeResponse")
+        for question in getattr(asked, name)
+    ]
+    output(state, rows, QUESTION_COLUMNS, title="Questions")
 
 
 # ---------------------------------------------------------------------------
@@ -215,7 +230,7 @@ def add_shift(
             {
                 "start": f"{start_date} {start_time}",
                 "slots": slots,
-                "duration": duration,
+                "duration": _number(duration),
             }
         ]
     }

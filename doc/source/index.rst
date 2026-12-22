@@ -71,7 +71,7 @@ get-connected-client
 :pypi:`get-connected-client` is a typed Python client for
 `Galaxy Digital's <https://www.galaxydigital.com/>`_
 `Get Connected API <https://api.galaxydigital.com/docs/>`_, with an
-optional command line interface. It wraps all 66 documented API paths behind a
+optional command line interface. It wraps all 67 documented API paths behind a
 typed, synchronous :class:`~get_connected_client.client.GalaxyClient` -- the sole
 choke point for every request. Installing the optional ``cli`` extra
 (``pip install "get-connected-client[cli]"``) adds a ``galaxy`` command with one

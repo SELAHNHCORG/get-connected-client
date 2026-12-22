@@ -13,8 +13,7 @@ import yaml
 from typer.testing import CliRunner
 
 from get_connected_client.cli import app
-from get_connected_client.models.common import Question
-from get_connected_client.models.needs import Need
+from get_connected_client.models.needs import Need, NeedQuestions
 from get_connected_client.models.responses import Response
 from get_connected_client.resources.needs import Needs
 
@@ -35,7 +34,7 @@ RESPONSE_ROW = {
     "id": "7",
     "domain_id": "1",
     "response_status": "confirmed",
-    "response_date_added": "2024-03-01 12:00:00",
+    "created_at": "2024-03-01 12:00:00",
 }
 
 
@@ -90,7 +89,7 @@ def test_need_model_fields():
         "updated_at",
     ):
         assert field in Need.model_fields
-    assert len(Need.model_fields) == 36
+    assert len(Need.model_fields) == 42
 
 
 def test_need_nested_fields_parse():
@@ -122,6 +121,8 @@ def test_to_request_flattens_nested_objects(client):
             "initiative": {"id": "8", "init_title": "Spring"},
             "tags": [{"id": "1", "name": "Outdoors"}, {"id": "2", "name": None}],
             "groups": [{"id": "7", "group_title": "Rotary"}],
+            "interests": [{"id": "4", "name": "Trees"}],
+            "attributes": [{"id": "1", "name": "indoor"}],
             "shifts": [{"id": "99", "start": "2024-03-01 08:00:00", "slots": 5}],
             "background_check_required": "No",
             "created_at": "2024-01-01 00:00:00",
@@ -131,10 +132,24 @@ def test_to_request_flattens_nested_objects(client):
     assert body == {
         "need_title": "Park Cleanup",
         "need_status": "active",
-        "agency_id": "3",
-        "initiative_id": "8",
+        "agency_id": 3,
         "tags": ["Outdoors"],
-        "groups": ["7"],
+        "interests": [4],
+        "attributes": ["indoor"],
+    }
+
+
+def test_to_request_flattens_interests_and_attributes(client):
+    need = Need.model_validate(
+        {
+            "id": "42",
+            "interests": [{"id": "4", "name": "Food"}, {"name": "no id"}],
+            "attributes": [{"id": "5", "name": "Remote"}, {"id": "6", "name": ""}],
+        }
+    )
+    assert Needs(client).to_request(need) == {
+        "interests": [4],
+        "attributes": ["Remote"],
     }
 
 
@@ -164,11 +179,8 @@ def test_patch_sends_flattened_body(client, api):
     assert json.loads(route.calls.last.request.content) == {
         "need_title": "Park Cleanup",
         "need_status": "active",
-        "need_date": "2024-03-01",
         "need_body": "Bring gloves",
-        "agency_id": "3",
-        "tags": ["Outdoors"],
-        "groups": ["7"],
+        "agency_id": 3,
     }
 
 
@@ -187,13 +199,13 @@ def test_response_model_fields():
         "response_phone",
         "response_address",
         "response_note",
-        "response_date_updated",
+        "updated_at",
         "response_source",
         "response_comments",
         "answers",
     ):
         assert field in Response.model_fields
-    assert len(Response.model_fields) == 17
+    assert len(Response.model_fields) == 20
 
 
 def test_response_nested_fields_parse():
@@ -251,7 +263,6 @@ def test_list_filter_mapping(client, api):
     "call,method,path,model",
     [
         (lambda n: n.responses(42), "GET", "/needs/42/responses", Response),
-        (lambda n: n.questions(42), "GET", "/needs/42/questions", Question),
     ],
 )
 def test_sublists(client, api, call, method, path, model):
@@ -298,8 +309,17 @@ def test_add_shift_body(client, api):
         42, slots=10, start_date="2024-02-28", start_time="12:00:00", duration="120"
     )
     assert json.loads(route.calls.last.request.content) == {
-        "shifts": [{"start": "2024-02-28 12:00:00", "slots": 10, "duration": "120"}]
+        "shifts": [{"start": "2024-02-28 12:00:00", "slots": 10, "duration": 120}]
     }
+
+
+def test_add_shift_sends_numbers(client, api):
+    route = api.post("/needs/42/shifts").respond(status_code=201)
+    Needs(client).add_shift(
+        42, slots="10", start_date="2024-02-28", start_time="12:00", duration=90
+    )
+    (shift,) = json.loads(route.calls.last.request.content)["shifts"]
+    assert (shift["slots"], shift["duration"]) == (10, 90)
 
 
 def test_sublist_404_is_empty(client, api):
@@ -394,19 +414,45 @@ def test_cli_list_extra_filters(api, cli_env):
     assert params["need_status"] == "active"
 
 
-def test_cli_list_agency_id_repeatable(api, cli_env):
-    """The spec types ``agency_id`` as an array, so the flag repeats."""
+def test_cli_list_archived_and_canceled(api, cli_env):
     route = api.get("/needs").respond(json={"data": [NEED_ROW]})
-    result = runner.invoke(
-        app,
-        ["needs", "list", "--agency-id", "9", "--agency-id", "11"],
-    )
+    result = runner.invoke(app, ["needs", "list", "--show-archived", "--show-canceled"])
     assert result.exit_code == 0, result.output
-    assert route.calls.last.request.url.params.get_list("agency_id") == ["9", "11"]
+    params = route.calls.last.request.url.params
+    assert (params["show_archived"], params["show_canceled"]) == ("Yes", "Yes")
+
+
+def test_questions_groups_both_lists(client, api):
+    api.get("/needs/42/questions").respond(
+        json={
+            "data": {
+                "needResponse": [{"id": "1", "q_label": "Shirt size"}],
+                "initiativeResponse": [{"id": "2", "q_label": "Why?"}],
+            }
+        }
+    )
+    asked = Needs(client).questions(42)
+    assert [q.id for q in asked.needResponse] == [1]
+    assert [q.id for q in asked.initiativeResponse] == [2]
+
+
+def test_questions_404_is_empty(client, api):
+    api.get("/needs/42/questions").respond(status_code=404)
+    assert Needs(client).questions(42) == NeedQuestions()
+
+
+def test_cli_questions_names_the_list(api, cli_env):
+    api.get("/needs/42/questions").respond(
+        json={"data": {"needResponse": [{"id": "1"}], "initiativeResponse": []}}
+    )
+    result = runner.invoke(app, ["--json", "needs", "questions", "42"])
+    assert result.exit_code == 0, result.output
+    (row,) = json.loads(result.output)
+    assert (row["id"], row["asked_for"]) == (1, "needResponse")
 
 
 def test_cli_list_without_agency_id_omits_the_param(api, cli_env):
-    """An empty repeatable must drop out, not send ``agency_id=[]``."""
+    """An unset filter must drop out of the query."""
     route = api.get("/needs").respond(json={"data": [NEED_ROW]})
     result = runner.invoke(app, ["needs", "list"])
     assert result.exit_code == 0, result.output
@@ -472,7 +518,6 @@ def test_cli_update_merges_data(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "need_title": "Park Cleanup",
         "need_status": "inactive",
-        "need_date": "2024-03-01",
     }
 
 
@@ -497,11 +542,8 @@ def test_cli_update_translates_nested_need(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "need_title": "Park Cleanup",
         "need_status": "active",
-        "need_date": "2024-03-01",
         "need_body": "Bring gloves",
-        "agency_id": "3",
-        "tags": ["Outdoors"],
-        "groups": ["7"],
+        "agency_id": 3,
     }
 
 
@@ -532,7 +574,6 @@ def test_cli_delete_confirmed(api, cli_env):
     "args,path,payload",
     [
         (["responses", "42"], "/needs/42/responses", {"data": [RESPONSE_ROW]}),
-        (["questions", "42"], "/needs/42/questions", {"data": [{"id": "1"}]}),
     ],
 )
 def test_cli_read_commands(api, cli_env, args, path, payload):
@@ -563,7 +604,7 @@ def test_cli_add_shift_sends(api, cli_env):
     )
     assert result.exit_code == 0, result.output
     assert json.loads(route.calls.last.request.content) == {
-        "shifts": [{"start": "2024-02-28 12:00:00", "slots": 10, "duration": "120"}]
+        "shifts": [{"start": "2024-02-28 12:00:00", "slots": 10, "duration": 120}]
     }
 
 
@@ -599,6 +640,7 @@ def test_cli_add_shift_prompt_shows_the_wire_body(api, cli_env):
     assert "POST /needs/42/shifts" in output
     assert '"shifts"' in output
     assert '"start": "2024-02-28 12:00:00"' in output
+    assert '"duration": 120' in output
     assert "start_date" not in output
 
 
@@ -648,10 +690,10 @@ def test_cli_confirm_prompt_shows_the_wire_path(api, cli_env):
 
 @pytest.mark.parametrize(
     "flag,expected",
-    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", "No")],
+    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", None)],
 )
-def test_cli_show_inactive_is_tri_state(api, cli_env, flag, expected):
-    """Omitted means "take the server default", not "send No"."""
+def test_cli_show_inactive_is_sent_only_when_on(api, cli_env, flag, expected):
+    """Only --show-inactive sends it: /needs reads "No" as on."""
     route = api.get("/needs").respond(json={"data": [NEED_ROW]})
     result = runner.invoke(app, ["needs", "list", *([flag] if flag else [])])
     assert result.exit_code == 0, result.output
@@ -703,3 +745,19 @@ def test_cli_help_lists_every_command():
         "remove-qualification",
     ):
         assert command in out
+
+
+def test_cli_questions_table(api, cli_env):
+    question = {"q_type": "input", "q_status": "active"}
+    api.get("/needs/42/questions").respond(
+        json={
+            "data": {
+                "needResponse": [{"id": "1", "q_label": "Size", **question}],
+                "initiativeResponse": [{"id": "2", "q_label": "Why", **question}],
+            }
+        }
+    )
+    result = runner.invoke(app, ["needs", "questions", "42"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    for text in ("asked_for", "needResponse", "initiativeResponse", "Size", "Why"):
+        assert text in result.output

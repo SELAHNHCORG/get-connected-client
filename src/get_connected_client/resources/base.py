@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar
@@ -35,15 +36,17 @@ class PatchPlan:
 
     :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`
     returns this. ``current`` is the fetched row translated by
-    :meth:`~get_connected_client.resources.base.Resource.to_request`; ``body``
-    is ``current`` with the supplied fields laid over it -- the exact JSON a
-    following PUT sends; ``changes`` lists the supplied fields whose value
-    differs from ``current``, in the order they were supplied.
+    :meth:`~get_connected_client.resources.base.Resource.to_request`, used to
+    work out ``changes``; ``body`` is the required fields of ``current`` with
+    the supplied fields laid over them -- the exact JSON a following PUT sends;
+    ``changes`` lists the supplied fields whose value differs from ``current``,
+    in the order they were supplied.
 
     ``missing_required`` names the fields this endpoint's request schema marks
     required that ``body`` does not carry. A field the caller supplied as
     ``None`` counts as present, so it is not flagged even though the API may
-    reject a null. It is advisory only:
+    reject a null. ``blank_required`` names the required fields that ``body``
+    takes from the record as ``""``. Both lists are advisory only:
     :meth:`~get_connected_client.resources.base.UpdateMixin.patch` still sends
     the body and lets the API answer.
 
@@ -60,32 +63,27 @@ class PatchPlan:
     #: that ``body`` lacks. A non-empty list means the API will almost
     #: certainly answer 422.
     missing_required: list[str] = field(default_factory=list)
+    #: Required fields whose value came from the record and is ``""``. The
+    #: API may answer 422 unless the caller passes them explicitly.
+    blank_required: list[str] = field(default_factory=list)
+    #: Required fields ``body`` takes from the record because the caller did
+    #: not supply them, sorted.
+    carried: list[str] = field(default_factory=list)
 
 
 def _same(a: Any, b: Any) -> bool:
     """True when *a* and *b* mean the same thing on the wire.
 
-    The API sends numeric ids as strings, so a caller's ``42`` must not read
-    as a change against a stored ``"42"``, nor ``[1, 2]`` against
-    ``["1", "2"]``. Numerics compare numerically (``1.0`` equals ``"1"``);
-    booleans are excluded so ``True`` never equals ``"True"``.
+    Both sides have been through :meth:`Resource._wire_body`, so numeric
+    fields are already numbers and everything else is compared as written:
+    ``"2134"`` and ``"02134"`` differ. Lists are compared element by element,
+    and a bool never equals a number.
     """
     if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
         return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
-    if a == b:
-        return True
-    scalar = (str, int, float)
-    if (
-        isinstance(a, scalar)
-        and isinstance(b, scalar)
-        and not isinstance(a, bool)
-        and not isinstance(b, bool)
-    ):
-        try:
-            return float(a) == float(b)
-        except (TypeError, ValueError):
-            return str(a) == str(b)
-    return False
+    if isinstance(a, bool) != isinstance(b, bool):
+        return False
+    return bool(a == b)
 
 
 class _HasId(Protocol):
@@ -109,36 +107,17 @@ class _HasName(Protocol):
     name: str | None
 
 
-def _id_str(obj: _HasId | None) -> str | None:
-    """The id of a nested read object, as the wire wants it.
+def _id(obj: _HasId | None) -> int | None:
+    """The id of a nested read object, or ``None`` when there is none.
 
-    The API's request schemas type every id as ``type: string,
-    format: number``, so a translated body sends ``"42"``, never ``42``.
-
-    :param obj: a nested read object, or ``None`` when ``GET`` omitted it.
-    :return: the id as a string, or ``None`` when there is no object or the
-        object carries no id -- in both cases the caller leaves the derived
-        key out of the body entirely.
+    On ``None`` the caller leaves the derived key out of the body.
     """
-    if obj is None or obj.id is None:
-        return None
-    return str(obj.id)
+    return None if obj is None else obj.id
 
 
-def _id_strs(items: Iterable[_HasId] | None) -> list[str]:
-    """The ids of a nested read list, as the wire wants them.
-
-    Items with no id are skipped; ``0`` is a valid id and is kept, so the
-    filter is ``is not None``, not truthiness.
-
-    :param items: the nested read list, or ``None``.
-    :return: the ids as strings. An empty list in, or ``None`` in, both give
-        an empty list out -- callers that must distinguish "no groups" from
-        "key absent" guard on the attribute themselves.
-    """
-    if items is None:
-        return []
-    return [str(item.id) for item in items if item.id is not None]
+def _ids(items: Iterable[_HasId] | None) -> list[int]:
+    """The ids of a nested read list; items with no id are skipped."""
+    return [item.id for item in items or () if item.id is not None]
 
 
 def _names(items: Iterable[_HasName] | None) -> list[str]:
@@ -154,32 +133,49 @@ def _names(items: Iterable[_HasName] | None) -> list[str]:
     return [item.name for item in items if item.name]
 
 
+#: A plain decimal number. Exponents, ``nan`` and ``inf`` don't match.
+_DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
+
+
+def _number(value: Any) -> Any:
+    """Coerce one value of a numeric field to a JSON number.
+
+    A numeric string becomes an ``int``, or a ``float`` when it has a
+    fractional part. Lists and tuples are walked, giving a list. Anything else
+    is returned unchanged, so the API reports a bad value instead of this
+    client hiding it.
+    """
+    if isinstance(value, (list, tuple)):
+        return [_number(item) for item in value]
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if not _DECIMAL.fullmatch(text):
+        return value
+    whole, _, fraction = text.partition(".")
+    if fraction.strip("0"):
+        return float(text)
+    # ".0" and "-.0" have no digits before the point.
+    return int(whole) if whole.lstrip("+-") else 0
+
+
 def _wire(value: Any) -> Any:
-    """Coerce one translated value to the type the request schemas use.
+    """Coerce one value of a non-numeric field: ints become strings.
 
-    Every scalar property of every ``*RequestSchema`` in ``doc/api.yml`` is
-    ``type: string`` -- there is no integer-typed request property in the
-    spec. Only ints are coerced, because ints are the only non-string scalar
-    the models produce: two read fields are typed ``int``
-    (``Event.event_area_id``, ``Benchmark.benchmark_group_id``), so
-    ``model_dump(mode="json")`` hands back a JSON int where the PUT wants a
-    string. Floats are deliberately left alone -- ``str(1.0)`` is ``"1.0"``,
-    a hazard of its own -- and booleans are excluded so ``True`` never
-    becomes ``"True"``.
+    This is the rule for every field a resource does not name in
+    :attr:`~get_connected_client.resources.base.Resource.numeric_fields`.
+    Booleans and floats are left alone -- ``str(True)`` and ``str(1.0)``
+    would change what was meant -- and lists and tuples are walked.
 
-    Lists are walked so id arrays (``schedule_ids``, ``group_ids``,
-    ``groups``) come out as strings too; the same pass is applied to the
-    fields a caller supplies to :meth:`UpdateMixin.prepare_patch`, so a
-    merged body is uniformly string-typed whichever side a value came from.
-
-    :param value: one value from the filtered dump, or one supplied field.
-    :return: *value*, with ints stringified, recursing into lists.
+    :param value: one value of a request body.
+    :return: *value*, with ints stringified, recursing into lists and tuples;
+        a tuple comes back as a list.
     """
     if isinstance(value, bool):
         return value
     if isinstance(value, int):
         return str(value)
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_wire(item) for item in value]
     return value
 
@@ -218,11 +214,37 @@ class Resource(Generic[M]):
     request_fields: ClassVar[frozenset[str]] = frozenset()
 
     #: Property names this endpoint's PUT request schema marks ``required``.
-    #: Informational only: ``prepare_patch`` reports which are missing from
-    #: the body it built, but never refuses to send it -- the API is the
-    #: authority, and ``doc/api.yml`` is known to be imperfect.
+    #: ``prepare_patch`` copies these from the fetched record into every body
+    #: and reports any it could not fill, but never refuses to send -- the API
+    #: is the authority, and ``doc/api.yml`` is known to be imperfect.
     #: ``tests/test_request_fields.py`` asserts each set matches the spec.
     required_fields: ClassVar[frozenset[str]] = frozenset()
+
+    #: Property names the POST or PUT request schema types ``integer`` or
+    #: ``number``, or as arrays of them. Every write sends these as JSON
+    #: numbers, so a caller may pass ``"3"`` or ``3``.
+    #: ``tests/test_request_fields.py`` asserts each set matches the spec.
+    numeric_fields: ClassVar[frozenset[str]] = frozenset()
+
+    def _wire_body(self, fields: dict[str, Any]) -> dict[str, Any]:
+        """Convert every value of a request body to the type its schema uses."""
+        return {
+            name: _number(value) if name in self.numeric_fields else _wire(value)
+            for name, value in fields.items()
+        }
+
+    def _drop_blank_numbers(self, fields: dict[str, Any]) -> dict[str, Any]:
+        """Leave out numeric fields that are ``""`` in a fetched record.
+
+        The API sends ``""`` for an unset number and rejects it on a write.
+        This is only for values read from the API: a ``""`` the caller passes
+        is sent.
+        """
+        return {
+            name: value
+            for name, value in fields.items()
+            if not (name in self.numeric_fields and value == "")
+        }
 
     def __init__(self, client: GalaxyClient):
         """Bind this namespace to *client*, which performs all I/O."""
@@ -250,11 +272,13 @@ class Resource(Generic[M]):
 
         Keeps every non-``None`` field named in
         :attr:`~get_connected_client.resources.base.Resource.request_fields`
-        and drops the rest; ints become strings, since every scalar property of
-        every request schema is ``type: string``. Resources whose read object
-        nests what the request schema wants flat -- an ``agency`` object where
-        the PUT takes ``agency_id`` -- override this, call it first, then
-        reshape.
+        and drops the rest. Fields named in
+        :attr:`~get_connected_client.resources.base.Resource.numeric_fields`
+        become JSON numbers, and a blank one (``""``, which the API sends for
+        an unset number) is dropped; any other int becomes a string.
+        Resources whose read object nests what the request schema wants flat --
+        an ``agency`` object where the PUT takes ``agency_id`` -- override
+        this, call it first, then reshape.
 
         This is the read half of
         :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`;
@@ -265,7 +289,8 @@ class Resource(Generic[M]):
         :return: the subset of *obj* the PUT request schema accepts.
         """
         data = obj.model_dump(mode="json", exclude_none=True, by_alias=True)
-        return {k: _wire(v) for k, v in data.items() if k in self.request_fields}
+        kept = {k: v for k, v in data.items() if k in self.request_fields}
+        return self._wire_body(self._drop_blank_numbers(kept))
 
     def _parse(self, payload: Any, model: type[GalaxyModel] | None = None) -> Any:
         """Validate *payload* into *model*, defaulting to ``self.model``.
@@ -340,21 +365,28 @@ class ListMixin(Resource[M]):
             ``"YYYY-MM-DD HH:MM"``.
         :param since_updated: server-side filter on last-modified time, same
             format as *since_created*.
-        :param show_inactive: ``True`` sends ``"Yes"`` and ``False`` sends
-            ``"No"``; ``None`` (the default) omits the parameter entirely and
-            takes the server default, which excludes inactive records.
-        :param filters: any further endpoint-specific query parameters,
-            passed through verbatim. ``None`` values are dropped.
+        :param show_inactive: ``True`` sends ``"Yes"`` to include inactive
+            records. ``False`` and ``None`` (the default) omit the parameter,
+            which leaves them out. ``"No"`` is never sent, because ``/needs``
+            reads it as on.
+        :param filters: any further endpoint-specific query parameters.
+            ``True`` is sent as ``"Yes"``; ``False`` and ``None`` values are
+            dropped.
         :return: an iterator of ``model`` instances.
         """
         params: dict[str, Any] = {
             "since_id": since_id,
             "since_created": since_created,
             "since_updated": since_updated,
-            **filters,
+            # The API's own flags (show_archived, ...) accept only "Yes".
+            **{
+                name: "Yes" if value is True else value
+                for name, value in filters.items()
+                if value is not False
+            },
         }
-        if show_inactive is not None:
-            params["show_inactive"] = "Yes" if show_inactive else "No"
+        if show_inactive:
+            params["show_inactive"] = "Yes"
         for row in self._client.paginate(self.path, params, per_page=per_page):
             yield self.model.model_validate(row)
 
@@ -377,13 +409,15 @@ class CreateMixin(Resource[M]):
     def create(self, **fields: Any) -> M | dict[str, Any] | None:
         """POST *fields* to the endpoint to create a row.
 
-        :param fields: the new row's attributes, sent as the JSON body.
+        :param fields: the new row's attributes, sent as the JSON body. Values
+            of :attr:`~get_connected_client.resources.base.Resource.numeric_fields`
+            are converted to numbers, and other ints to strings.
         :raises ReadOnlyError: the client is in read-only mode.
         :return: the parsed model when the API returns a ``data`` object;
             otherwise the raw response payload, since some endpoints return
             nothing or a bare message.
         """
-        payload = self._client.request("POST", self.path, json=fields)
+        payload = self._client.request("POST", self.path, json=self._wire_body(fields))
         data = payload.get("data") if isinstance(payload, dict) else None
         if isinstance(data, dict):
             return self._parse(data)
@@ -394,9 +428,9 @@ class UpdateMixin(Resource[M]):
     """Adds :meth:`update`, :meth:`prepare_patch` and :meth:`patch` (PUT
     operations) to a namespace whose endpoint accepts PUTs.
 
-    ``update`` sends a caller-supplied body verbatim; ``prepare_patch`` and
-    ``patch`` fetch the row first and merge, since the API's PUT is a full
-    replacement.
+    ``update`` sends a caller-supplied body; ``prepare_patch`` and ``patch``
+    fetch the row first to fill in the fields the endpoint requires on every
+    PUT.
     """
 
     def _put(self, id: int, body: dict[str, Any]) -> M | dict[str, Any] | None:
@@ -408,31 +442,33 @@ class UpdateMixin(Resource[M]):
         return payload
 
     def update(self, id: int, **fields: Any) -> M | dict[str, Any] | None:
-        """PUT *fields* to the row with this *id*, verbatim.
+        """PUT *fields* to the row with this *id*.
 
-        The API treats PUT as a **full replacement**: every field the request
-        schema marks required must be present or the server answers 422,
-        whatever the row already holds. To change a subset of fields use
-        :meth:`patch`, which fetches the row and merges for you. Use this
-        method when you already have a complete, valid body.
+        The API keeps the value of any field left out, but answers 422 when a
+        field the request schema marks required is missing, whatever the row
+        already holds. To change a few fields use :meth:`patch`, which supplies
+        the required ones for you.
 
         :param id: the row to modify.
-        :param fields: the request body, sent as-is.
+        :param fields: the request body. It is sent verbatim apart from number
+            conversion: values of
+            :attr:`~get_connected_client.resources.base.Resource.numeric_fields`
+            become JSON numbers, and other ints strings.
         :raises ReadOnlyError: the client is in read-only mode.
         :return: the parsed model when the API returns a ``data`` object;
             otherwise the raw response payload, since some endpoints return
             nothing or a bare message.
         """
-        return self._put(id, fields)
+        return self._put(id, self._wire_body(fields))
 
     def prepare_patch(self, id: int, **fields: Any) -> PatchPlan:
-        """Fetch the row, translate it and lay *fields* over it -- no write.
+        """Fetch the row and build the body changing *fields* -- no write.
 
         The current record is fetched, passed through
         :meth:`~get_connected_client.resources.base.Resource.to_request`, and
-        *fields* are merged on top after the same int-to-string wire pass
-        the fetched values get; the supplied fields always win, including
-        keys outside
+        the required fields are taken from it. *fields* go on top after the
+        same type conversion the fetched values get, and nothing else is sent;
+        the supplied fields always win, including keys outside
         :attr:`~get_connected_client.resources.base.Resource.request_fields`
         (the caller may know something the spec does not). The returned plan
         carries the body a PUT would send and the list of fields that actually
@@ -445,21 +481,21 @@ class UpdateMixin(Resource[M]):
             :attr:`~get_connected_client.resources.base.Resource.request_fields`
             and does not override
             :meth:`~get_connected_client.resources.base.Resource.to_request`,
-            so there is no base to merge over.
+            so there is no record to take required fields from.
         :raises NotFoundError: no such row.
         :return: the :class:`PatchPlan`.
         """
         if not self.request_fields and type(self).to_request is Resource.to_request:
             raise NotImplementedError(
                 f"{type(self).__name__} declares no request_fields, so a merged "
-                "update has no base to merge over; use update() with a full body"
+                "update has no record to take required fields from; use update()"
             )
         current = self.to_request(self._get_one(self._url(id)))
-        # Supplied fields win, but go through the same wire pass as the
-        # fetched ones: a caller's ``agency_id=4`` or ``schedule_ids=[77]``
-        # must not put a JSON number in a body the spec types as strings.
-        supplied = {name: _wire(value) for name, value in fields.items()}
-        body = {**current, **supplied}
+        # Supplied fields win, but are converted like the fetched ones, so a
+        # caller may pass ``agency_id="4"`` or ``4``.
+        supplied = self._wire_body(fields)
+        required = {k: v for k, v in current.items() if k in self.required_fields}
+        body = {**required, **supplied}
         changes = [
             Change(field=name, old=current.get(name), new=value)
             for name, value in supplied.items()
@@ -470,14 +506,19 @@ class UpdateMixin(Resource[M]):
             body=body,
             changes=changes,
             missing_required=sorted(self.required_fields - body.keys()),
+            blank_required=sorted(
+                k for k, v in required.items() if v == "" and k not in supplied
+            ),
+            carried=sorted(required.keys() - supplied.keys()),
         )
 
     def patch(self, id: int, **fields: Any) -> M | dict[str, Any] | None:
         """Change only *fields* on the row with this *id*.
 
-        Two requests: a GET to read the row and a PUT of the merged body
-        (see :meth:`prepare_patch`). This is what you want for "set the
-        notes on this user"; :meth:`update` is for sending a complete body.
+        Two requests: a GET to read the row and a PUT of the required fields
+        plus *fields* (see :meth:`prepare_patch`). This is what you want for
+        "set the notes on this user"; :meth:`update` is for sending a body you
+        built yourself.
 
         :param id: the row to modify.
         :param fields: the attributes to change.

@@ -31,6 +31,7 @@ class Group(GalaxyModel):
     id: int | None = None
     domain_id: int | None = None
     ug_status: str | None = None
+    ug_type: str | None = None
     ug_title: str | None = None
     ug_description: str | None = None
     ug_description_private: str | None = None
@@ -42,6 +43,7 @@ class Group(GalaxyModel):
     ug_allow_member_remove: str | None = None
     ug_submitted_hours: str | None = None
     ug_block_id: str | None = None
+    ug_private: str | None = None
     ug_limit: str | None = None
     ug_goal: str | None = None
     ug_approval: str | None = None

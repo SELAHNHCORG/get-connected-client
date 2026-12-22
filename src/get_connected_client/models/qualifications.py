@@ -13,9 +13,7 @@ class Qualification(GalaxyModel):
     """qualificationObject -- a credential a volunteer can hold or be asked for."""
 
     id: int | None = None
-    domain_id: int | None = None
     qualification_title: str | None = None
-    qualification_cat_id: int | None = None
     qualification_question: str | None = None
     qualification_type: str | None = None
     qualification_options: list[str] | None = None
@@ -27,10 +25,20 @@ class Qualification(GalaxyModel):
     qualification_status: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
+    qualification_correct_answer: str | list[str] | None = None
+    qualification_date: str | None = None
+    qualification_hide_from_registration: str | None = None
+    qualification_link_show: str | None = None
+    qualification_required: str | None = None
+    qualification_sort: int | None = None
 
 
 class QualificationUser(GalaxyModel):
-    """qualificationUsersObject -- one user's standing on a qualification."""
+    """qualificationUsersObject -- one user's standing on a qualification.
+
+    ``id`` is the ID of the user's qualification record, not the user ID. The
+    API does not return the user ID; match users by ``user_email``.
+    """
 
     id: int | None = None
     domain_id: int | None = None
@@ -38,4 +46,5 @@ class QualificationUser(GalaxyModel):
     user_lname: str | None = None
     user_email: str | None = None
     status: str | None = None
+    user_status: str | None = None
     expires: str | None = None

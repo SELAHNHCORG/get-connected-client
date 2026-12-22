@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..models.common import Question
-from ..models.needs import Need
+from ..exceptions import NotFoundError
+from ..models.needs import Need, NeedQuestions
 from ..models.responses import Response
 from .base import (
     CreateMixin,
@@ -14,9 +14,10 @@ from .base import (
     ListMixin,
     Resource,
     UpdateMixin,
-    _id_str,
-    _id_strs,
+    _id,
+    _ids,
     _names,
+    _number,
 )
 
 
@@ -52,7 +53,9 @@ class Needs(
 
         client.needs.list(agency_id=9, need_status="active")
 
-    Supported filters: ``agency_id``, ``need_title`` and ``need_status``.
+    Supported filters: ``agency_id``, ``need_title``, ``need_status``,
+    ``show_archived`` and ``show_canceled``. Canceled needs are read-only, and
+    archived ones accept only a ``need_status`` change.
 
     .. note::
        ``/needs/{id}/shifts`` does *not* use ``shiftRequestSchema`` (that
@@ -66,7 +69,8 @@ class Needs(
        ``start_date``/``start_time`` arguments and joins them into ``start``
        to match what the endpoint actually expects on the wire. For the
        same reason :meth:`to_request` never carries a fetched need's shifts
-       into a merged update.
+       into an update body. Dicts inside ``needs.create(shifts=[...])`` are
+       sent as given.
     """
 
     path = "/needs"
@@ -76,13 +80,12 @@ class Needs(
             "accessible",
             "agency_id",
             "attributes",
-            "event_id",
             "family_friendly",
-            "groups",
-            "initiative_id",
             "interests",
             "need_address",
             "need_address2",
+            "need_age_max",
+            "need_age_min",
             "need_allow_groups",
             "need_body",
             "need_city",
@@ -91,11 +94,10 @@ class Needs(
             "need_date",
             "need_date_close",
             "need_date_type",
+            "need_external_id",
             "need_hours",
             "need_hours_description",
             "need_impact_area",
-            "need_latitude",
-            "need_longitude",
             "need_postal",
             "need_public",
             "need_response_notify",
@@ -124,44 +126,47 @@ class Needs(
         }
     )
 
+    numeric_fields = frozenset(
+        {
+            "agency_id",
+            "interests",
+            "need_age_max",
+            "need_age_min",
+            "need_hours",
+            "need_impact_area",
+        }
+    )
+
     def to_request(self, obj: Need) -> dict[str, Any]:
         """Flatten a fetched need into the shape ``PUT /needs/{id}`` wants.
 
-        The read object nests what the request schema takes flat:
-        ``agency``/``initiative`` objects become ``agency_id``/
-        ``initiative_id``, ``tags`` objects become their names, ``groups``
-        objects become their ids. All ids are sent as strings.
+        The read object nests what the request schema takes flat: the
+        ``agency`` object becomes ``agency_id``, ``tags`` and ``attributes``
+        objects become their names and ``interests`` objects their ids.
 
         ``shifts`` is deliberately **left out**: the read shape
-        (``shiftObject``) does not match ``shiftRequestSchema``, and resending
-        shifts on every update risks duplicating rows that
-        :meth:`add_shift`/:meth:`remove_shift` already manage. Pass
-        ``shifts=[...]`` explicitly to
-        :meth:`~get_connected_client.resources.base.UpdateMixin.patch` if you
-        mean to.
+        (``shiftObject``) does not match ``shiftRequestSchema``, and the
+        update ignores ``shifts`` anyway -- use
+        :meth:`add_shift`/:meth:`remove_shift`.
 
-        ``needRequestSchema`` also has write-only fields with no counterpart on
-        the read object -- ``virtual_need``, ``need_hours_description``,
-        ``event_id``, ``interests`` and ``attributes`` -- so a merged update
-        always sends them absent; pass any of these explicitly to
-        :meth:`~get_connected_client.resources.base.UpdateMixin.patch` if you
-        rely on them. ``agency_id`` is required by the PUT, but a fetched need
-        with no ``agency`` object yields a body without it, so the caller must
-        supply ``agency_id=`` explicitly in that case too.
+        ``agency_id`` is required by the PUT, which checks it but does not
+        move the need to another agency. A fetched need with no ``agency``
+        object yields a body without it, so the caller must supply
+        ``agency_id=`` explicitly in that case.
 
         :param obj: the fetched need.
         :return: the request body.
         """
         body = super().to_request(obj)
         body.pop("shifts", None)
-        if (agency_id := _id_str(obj.agency)) is not None:
+        if (agency_id := _id(obj.agency)) is not None:
             body["agency_id"] = agency_id
-        if (initiative_id := _id_str(obj.initiative)) is not None:
-            body["initiative_id"] = initiative_id
         if obj.tags is not None:
             body["tags"] = _names(obj.tags)
-        if obj.groups is not None:
-            body["groups"] = _id_strs(obj.groups)
+        if obj.interests is not None:
+            body["interests"] = _ids(obj.interests)
+        if obj.attributes is not None:
+            body["attributes"] = _names(obj.attributes)
         return body
 
     # -- responses ----------------------------------------------------
@@ -173,21 +178,28 @@ class Needs(
     # -- shifts ---------------------------------------------------------
 
     def add_shift(
-        self, id: int, *, slots: int, start_date: str, start_time: str, duration: str
+        self,
+        id: int,
+        *,
+        slots: int,
+        start_date: str,
+        start_time: str,
+        duration: int | str,
     ) -> Any:
         """Add a shift to this need.
 
         See the class docstring's note: the wire body is ``{"shifts":
         [{"start": ..., "slots": ..., "duration": ...}]}``, not the four
         flat fields of ``shiftRequestSchema``. *start_date* and *start_time*
-        are joined with a space to build ``start``.
+        are joined with a space to build ``start``. *slots* and *duration*
+        (in minutes) are sent as numbers.
         """
         body = {
             "shifts": [
                 {
                     "start": f"{start_date} {start_time}",
-                    "slots": slots,
-                    "duration": duration,
+                    "slots": _number(slots),
+                    "duration": _number(duration),
                 }
             ]
         }
@@ -223,6 +235,13 @@ class Needs(
 
     # -- questions ------------------------------------------------------
 
-    def questions(self, id: int) -> list[Question]:
-        """The custom questions asked of volunteers responding to this need."""
-        return self._get_list(self._url(id, "questions"), Question)
+    def questions(self, id: int) -> NeedQuestions:
+        """The custom questions asked of volunteers responding to this need.
+
+        Both lists are empty when there are none (the API answers 404).
+        """
+        try:
+            data = self._client.get_data(self._url(id, "questions"))
+        except NotFoundError:
+            return NeedQuestions()
+        return NeedQuestions.model_validate(data or {})

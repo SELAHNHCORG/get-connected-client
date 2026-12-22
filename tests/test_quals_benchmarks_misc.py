@@ -105,14 +105,14 @@ def test_qualification_model_fields():
     qual = Qualification.model_validate(QUALIFICATION_ROW)
     assert qual.id == 11
     assert qual.qualification_title == "Background Check"
-    assert len(Qualification.model_fields) == 15
+    assert len(Qualification.model_fields) == 19
 
 
 def test_qualification_user_model_fields():
     user = QualificationUser.model_validate(QUALIFICATION_USER_ROW)
     assert user.id == 4
     assert user.user_fname == "Mary"
-    assert len(QualificationUser.model_fields) == 7
+    assert len(QualificationUser.model_fields) == 8
 
 
 def test_benchmark_model_fields():
@@ -120,8 +120,8 @@ def test_benchmark_model_fields():
     assert bm.id == 5
     assert bm.benchmark_title == "10 Hours"
     assert len(Benchmark.model_fields) == 12
-    assert "update_at" in Benchmark.model_fields
-    assert "updated_at" not in Benchmark.model_fields
+    assert "updated_at" in Benchmark.model_fields
+    assert "update_at" not in Benchmark.model_fields
 
 
 def test_login_result_nested_user_parses():
@@ -241,7 +241,7 @@ def test_benchmarks_crud(client, api):
     )
     assert json.loads(created.calls.last.request.content) == {
         "benchmark_title": "10 Hours",
-        "benchmark_hours": "10",
+        "benchmark_hours": 10,
     }
 
     updated = api.put("/benchmarks/5").respond(json={})
@@ -255,12 +255,12 @@ def test_benchmarks_crud(client, api):
     assert removed.called
 
 
-def test_benchmark_to_request_stringifies_group_id(client):
-    """benchmark_group_id is int on the model but `type: string` on the PUT."""
+def test_benchmark_to_request_sends_group_id_as_a_number(client):
+    """benchmark_group_id is `type: integer` on the PUT."""
     body = Benchmarks(client).to_request(
         Benchmark.model_validate({**BENCHMARK_ROW, "benchmark_group_id": 3})
     )
-    assert body["benchmark_group_id"] == "3"
+    assert body["benchmark_group_id"] == 3
 
 
 def test_benchmarks_list_show_inactive_is_sent(client, api):
@@ -319,7 +319,7 @@ def test_benchmarks_covers_every_spec_path():
 
 
 # --------------------------------------------------------------------------
-# resource: clusters -- URL + verb mapping, and no get/update
+# resource: clusters -- URL + verb mapping
 # --------------------------------------------------------------------------
 
 
@@ -329,8 +329,8 @@ def test_clusters_list_create_delete(client, api):
     assert isinstance(rows[0], Cluster)
     assert route.called
 
-    created = api.post("/clusters").respond(json={"data": CLUSTER_ROW})
-    assert Clusters(client).create(name="Downtown").id == 2
+    created = api.post("/clusters").respond(json={"data": [CLUSTER_ROW]})
+    assert Clusters(client).create(name="Downtown")[0].id == 2
     assert json.loads(created.calls.last.request.content) == {"name": "Downtown"}
 
     removed = api.delete("/clusters/2").respond(status_code=204)
@@ -338,15 +338,20 @@ def test_clusters_list_create_delete(client, api):
     assert removed.called
 
 
-def test_clusters_has_no_get_or_update():
-    """The spec defines no ``GET/PUT /clusters/{id}``."""
-    assert not hasattr(Clusters, "get")
-    assert not hasattr(Clusters, "update")
+def test_clusters_get_and_update(client, api):
+    api.get("/clusters/2").respond(json={"data": CLUSTER_ROW})
+    assert Clusters(client).get(2).name == "Downtown"
+
+    route = api.put("/clusters/2").respond(json={"data": [CLUSTER_ROW]})
+    (row,) = Clusters(client).update(2, name="Downtown")
+    assert isinstance(row, Cluster)
+    assert json.loads(route.calls.last.request.content) == {"name": "Downtown"}
 
 
-def test_client_clusters_has_no_get_or_update(client):
-    assert not hasattr(client.clusters, "get")
-    assert not hasattr(client.clusters, "update")
+def test_clusters_write_answering_with_one_object(client, api):
+    api.post("/clusters").respond(json={"data": CLUSTER_ROW})
+    (row,) = Clusters(client).create(name="Downtown")
+    assert row.name == "Downtown"
 
 
 def test_client_attaches_clusters_namespace(client):
@@ -359,7 +364,7 @@ def test_clusters_covers_every_spec_operation():
         for name, member in inspect.getmembers(Clusters, inspect.isfunction)
         if not name.startswith("_") and name not in NOT_ENDPOINTS
     }
-    assert len(endpoints) == 3
+    assert len(endpoints) == 5
 
 
 _COVERED_CLUSTERS_PATHS = {"/clusters", "/clusters/{id}"}
@@ -587,7 +592,7 @@ _COVERED_BY_OTHER_VERTICALS = (
 
 
 def test_full_api_spec_coverage():
-    """The whole client now covers every one of the spec's 66 paths.
+    """The whole client now covers every one of the spec's 67 paths.
 
     This is the capstone guard for the project: it parses ``doc/api.yml``
     directly and asserts the union of every vertical's covered-path set --
@@ -604,7 +609,7 @@ def test_full_api_spec_coverage():
     assert all_spec_paths - all_covered == set(), (
         "spec paths with no covering namespace"
     )
-    assert len(all_spec_paths) == 66
+    assert len(all_spec_paths) == 67
 
 
 # --------------------------------------------------------------------------
@@ -732,7 +737,7 @@ def test_cli_benchmarks_create_confirmed(api, cli_env):
     assert result.exit_code == 0, result.output
     assert json.loads(route.calls.last.request.content) == {
         "benchmark_title": "10 Hours",
-        "benchmark_hours": "10",
+        "benchmark_hours": 10,
     }
 
 
@@ -754,7 +759,6 @@ def test_cli_benchmarks_update_merges_data(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "benchmark_status": "inactive",
         "benchmark_title": "10 Hours",
-        "benchmark_hours": "10",
     }
 
 
@@ -806,9 +810,10 @@ def test_cli_clusters_create_declined_makes_no_request(api, cli_env):
 
 
 def test_cli_clusters_create_confirmed(api, cli_env):
-    route = api.post("/clusters").respond(json={"data": CLUSTER_ROW})
+    route = api.post("/clusters").respond(json={"data": [CLUSTER_ROW]})
     result = runner.invoke(app, ["--yes", "clusters", "create", "--name", "Downtown"])
     assert result.exit_code == 0, result.output
+    assert "Downtown" in result.output
     assert json.loads(route.calls.last.request.content) == {"name": "Downtown"}
 
 
@@ -821,9 +826,31 @@ def test_cli_clusters_delete_confirmed(api, cli_env):
 
 def test_cli_clusters_help_lists_every_command():
     out = runner.invoke(app, ["clusters", "--help"]).output
-    for command in ("list", "create", "delete"):
+    for command in ("list", "get", "create", "update", "delete"):
         assert command in out
-    assert "update" not in out
+
+
+@pytest.mark.parametrize("data", [None, [], "abc", 5, ["a", None]])
+def test_clusters_write_tolerates_an_odd_reply(client, api, data):
+    api.post("/clusters").respond(json={"data": data})
+    assert Clusters(client).create(name="Downtown") == []
+
+
+def test_cli_clusters_get(api, cli_env):
+    api.get("/clusters/2").respond(json={"data": CLUSTER_ROW})
+    result = runner.invoke(app, ["clusters", "get", "2"])
+    assert result.exit_code == 0, result.output
+    assert "Downtown" in result.output
+
+
+def test_cli_clusters_update(api, cli_env):
+    route = api.put("/clusters/2").respond(json={"data": [CLUSTER_ROW]})
+    result = runner.invoke(
+        app, ["--json", "--yes", "clusters", "update", "2", "--name", "Downtown"]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(route.calls.last.request.content) == {"name": "Downtown"}
+    assert json.loads(result.output)[0]["name"] == "Downtown"
 
 
 # --------------------------------------------------------------------------

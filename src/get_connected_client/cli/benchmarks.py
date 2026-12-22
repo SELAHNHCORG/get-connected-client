@@ -52,7 +52,7 @@ def list_benchmarks(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive benchmarks; omit for the server default.",
+        help="Include inactive benchmarks; left out by default.",
     ),
 ) -> None:
     """List benchmarks, paging through every match."""

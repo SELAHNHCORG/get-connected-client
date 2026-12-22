@@ -23,7 +23,7 @@ from ._update import REPLACE, run_update
 responses_app = typer.Typer(help="Manage responses.", no_args_is_help=True)
 
 #: Columns for the ``list`` table -- enough to identify a row and act on it.
-LIST_COLUMNS = ["id", "response_status", "response_date_added"]
+LIST_COLUMNS = ["id", "response_status", "created_at"]
 
 _ID = typer.Argument(..., help="ID of the response.")
 
@@ -52,7 +52,7 @@ def list_responses(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive responses; omit for the server default.",
+        help="Include inactive responses; left out by default.",
     ),
 ) -> None:
     """List responses, paging through every match."""
@@ -62,8 +62,7 @@ def list_responses(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
     )
     output(state, rows, LIST_COLUMNS, title="Responses")
@@ -127,19 +126,20 @@ def update_response(
     ctx: typer.Context,
     id: int = _ID,
     need_id: int | None = typer.Option(
-        None, "--need-id", help="ID of the need being responded to."
+        None,
+        "--need-id",
+        help="ID of the response's need. Identifies it; never moves it.",
     ),
     user_id: int | None = typer.Option(
-        None, "--user-id", help="ID of the responding user."
-    ),
-    team_id: int | None = typer.Option(
-        None, "--team-id", help="ID of the team the response belongs to."
+        None,
+        "--user-id",
+        help="ID of the response's user. Identifies it; never moves it.",
     ),
     note: str | None = typer.Option(None, "--note", help="Note from the responder."),
     data: str | None = typer.Option(
         None,
         "--data",
-        help="JSON object of any further fields, e.g. schedule_ids, questions.",
+        help="JSON object of any further fields, e.g. questions.",
     ),
     replace: bool = REPLACE,
 ) -> None:
@@ -149,7 +149,7 @@ def update_response(
         state,
         state.client.responses,
         id,
-        _response_fields(data, need_id, user_id, team_id, note),
+        _response_fields(data, need_id, user_id, None, note),
         replace=replace,
     )
 

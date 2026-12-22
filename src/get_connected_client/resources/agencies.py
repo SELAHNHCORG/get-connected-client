@@ -45,14 +45,12 @@ class Agencies(
     its own beyond those.
 
     .. note::
-       ``agency_contacts`` is a list of strings on ``GET`` but a single string
-       on ``PUT``, and the spec does not say how the two relate. Sending the
-       list back would be rejected or would mangle the field, so
-       :meth:`to_request` never carries it and a merged update sends it absent
-       -- which may clear it on the server. Pass ``agency_contacts="..."``
-       explicitly to
-       :meth:`~get_connected_client.resources.base.UpdateMixin.patch` to set or
-       preserve it.
+       ``agency_contacts`` is a list of strings on ``GET`` but a
+       comma-separated string on ``PUT``, so :meth:`to_request` never carries
+       it and it is left as it was unless supplied. Pass
+       ``agency_contacts="..."`` to
+       :meth:`~get_connected_client.resources.base.UpdateMixin.patch` to set
+       it.
     """
 
     path = "/agencies"
@@ -68,8 +66,10 @@ class Agencies(
             "agency_contacts",
             "agency_ein",
             "agency_email",
+            "agency_extra_location",
             "agency_facebook_link",
             "agency_fax",
+            "agency_hours",
             "agency_instagram_link",
             "agency_link",
             "agency_linkedin_link",

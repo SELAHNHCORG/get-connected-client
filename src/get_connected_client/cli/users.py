@@ -31,11 +31,6 @@ NAMED_COLUMNS = ["id", "name"]
 _ID = typer.Argument(..., help="ID of the user.")
 _TAG_NAMES = typer.Argument(..., help="Tag names to add.")
 _OPTOUT_AREAS = typer.Argument(..., help="Message area names, or 'all'.")
-#: Module-level singleton so ruff's B008 (immutable-default check) does not
-#: trip over a mutable ``list[str]`` annotation paired with a call default.
-_STATUS = typer.Option(
-    None, "--status", help="active, pending, imported or inactive (repeatable)."
-)
 
 
 # ---------------------------------------------------------------------------
@@ -62,9 +57,11 @@ def list_users(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive users; omit for the server default.",
+        help="Include inactive users; left out by default.",
     ),
-    status: list[str] | None = _STATUS,
+    status: str | None = typer.Option(
+        None, "--status", help="active, pending, imported or inactive."
+    ),
     email: str | None = typer.Option(None, "--email", help="Exact email address."),
     email_like: str | None = typer.Option(None, "--email-like", help="Partial email."),
     fname: str | None = typer.Option(None, "--fname", help="Exact first name."),
@@ -83,10 +80,9 @@ def list_users(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
-        user_status=status or None,
+        user_status=status,
         user_email=email,
         user_email_like=email_like,
         user_fname=fname,
@@ -123,10 +119,13 @@ def create_user(
         None, "--data", help="JSON object of any further user_* fields."
     ),
 ) -> None:
-    """Create a user."""
+    """Create a user.
+
+    The site's welcome email is sent to them unless the site skips that template.
+    """
     state = get_state(ctx)
     fields = _user_fields(data, fname, lname, email)
-    confirm_write(state, f"POST {state.client.users.url()}", fields)
+    confirm_write(state, f"POST {state.client.users.url()} (sends mail)", fields)
     output_result(state, state.client.users.create(**fields))
 
 
@@ -496,8 +495,7 @@ def set_registration_answers(
         ...,
         "--data",
         help=(
-            'JSON body, e.g. \'{"answers": [{"question_id": "1", '
-            '"answer": ["blue"]}]}\'.'
+            'JSON body, e.g. \'{"answers": [{"question_id": 1, "answer": ["blue"]}]}\'.'
         ),
     ),
 ) -> None:

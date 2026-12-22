@@ -36,20 +36,29 @@ class Teams(
 
     path = "/teams"
     model = Team
+    numeric_fields = frozenset({"need_id", "sch_id", "user_id"})
 
     # -- members ------------------------------------------------------
 
-    def add_member(self, id: int, member: int, *, sch_id: int | None = None) -> Any:
-        """Attach *member* (a user id) to this team.
+    def add_member(
+        self, id: int, member: int, *, sch_id: int, leader: bool = False
+    ) -> Any:
+        """Sign *member* (a user id) up for the team's need.
 
-        *sch_id* -- a schedule id -- is the one optional field of the
-        spec's ``teamMemberAttachRequest`` body; omitted, an empty JSON
-        object is still sent since the endpoint marks the body required.
+        Both options apply only to a new sign-up: a user already signed up
+        with the team keeps their shift and leader flag (an inactive sign-up is
+        reactivated).
+
+        :param sch_id: the shift for a new sign-up; an active shift of the
+            team's need.
+        :param leader: make a new sign-up a team leader.
         """
-        body: dict[str, Any] = {}
-        if sch_id is not None:
-            body["sch_id"] = sch_id
-        return self._client.request("POST", self._url(id, "member", member), json=body)
+        body: dict[str, Any] = {"sch_id": sch_id}
+        if leader:
+            body["leader"] = "Yes"
+        return self._client.request(
+            "POST", self._url(id, "member", member), json=self._wire_body(body)
+        )
 
     def remove_member(self, id: int, member: int) -> Any:
         """Detach *member* (a user id) from this team."""

@@ -34,9 +34,12 @@ class Response(GalaxyModel):
     response_phone: str | None = None
     response_address: str | None = None
     response_note: str | None = None
-    response_date_added: str | None = None
-    response_date_updated: str | None = None
     response_source: str | None = None
     response_status: str | None = None
     response_comments: str | None = None
     answers: list[ResponseAnswer] | None = None
+    response_waiver_agree: str | None = None
+    response_survey_sent_date: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    user_tags: list[str] | None = None

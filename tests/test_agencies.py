@@ -69,7 +69,6 @@ def test_agency_model_fields():
         "agency_video",
         "agency_url",
         "agency_ein",
-        "agency_comments",
         "agency_status",
         "agency_latitude",
         "agency_longitude",
@@ -85,7 +84,7 @@ def test_agency_model_fields():
         "updated_at",
     ):
         assert field in Agency.model_fields
-    assert len(Agency.model_fields) == 36
+    assert len(Agency.model_fields) == 35
 
 
 def test_agency_contacts_is_a_list():
@@ -114,6 +113,7 @@ def test_to_request_drops_contacts_and_read_only(client):
         "agency_city": "Springfield",
         "agency_state": "IL",
         "agency_status": "active",
+        "agency_hours": "9-5",
     }
 
 
@@ -133,7 +133,6 @@ def test_patch_sends_filtered_body(client, api):
     assert json.loads(route.calls.last.request.content) == {
         "agency_name": "Helping Hands",
         "agency_city": "X",
-        "agency_state": "IL",
         "agency_status": "active",
     }
 
@@ -345,9 +344,20 @@ def test_cli_update_merges_data(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "agency_name": "Helping Hands",
         "agency_city": "X",
-        "agency_state": "IL",
         "agency_status": "active",
     }
+
+
+def test_cli_update_sends_a_leading_zero_change(api, cli_env):
+    row = {**AGENCY_ROW, "agency_postal": "2134"}
+    api.get("/agencies/9").respond(json={"data": row})
+    route = api.put("/agencies/9").respond(json={"data": row})
+    result = runner.invoke(
+        app,
+        ["--yes", "agencies", "update", "9", "--data", '{"agency_postal":"02134"}'],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(route.calls.last.request.content)["agency_postal"] == "02134"
 
 
 def test_cli_delete_declined_makes_no_request(api, cli_env):
@@ -428,10 +438,10 @@ def test_cli_confirm_prompt_shows_the_wire_path(api, cli_env):
 
 @pytest.mark.parametrize(
     "flag,expected",
-    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", "No")],
+    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", None)],
 )
-def test_cli_show_inactive_is_tri_state(api, cli_env, flag, expected):
-    """Omitted means "take the server default", not "send No"."""
+def test_cli_show_inactive_is_sent_only_when_on(api, cli_env, flag, expected):
+    """Only --show-inactive sends it: /needs reads "No" as on."""
     route = api.get("/agencies").respond(json={"data": [AGENCY_ROW]})
     result = runner.invoke(app, ["agencies", "list", *([flag] if flag else [])])
     assert result.exit_code == 0, result.output

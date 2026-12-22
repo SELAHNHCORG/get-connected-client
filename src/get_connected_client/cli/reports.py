@@ -121,18 +121,21 @@ def _resolve_needs(
     not documented, so every row it returns is still checked here for a
     case-insensitive substring. When that yields nothing -- a strict
     server-side filter would answer an empty page for "hollywood" -- the
-    whole (inactive included) need list is scanned and matched locally.
+    whole need list is scanned and matched locally. Both requests include
+    inactive, archived and canceled needs, whose hours still count; ``/needs``
+    hides all three unless asked.
 
     :raises typer.BadParameter: a ``--program`` matched no need at all.
     """
     matched: dict[int, str] = {int(i): "" for i in need_ids}
     if program:
         wanted = program.lower()
+        hidden = {"show_inactive": True, "show_archived": True, "show_canceled": True}
         found = _title_matches(
-            state.client.needs.list(need_title=program, show_inactive=True), wanted
+            state.client.needs.list(need_title=program, **hidden), wanted
         )
         if not found:
-            found = _title_matches(state.client.needs.list(show_inactive=True), wanted)
+            found = _title_matches(state.client.needs.list(**hidden), wanted)
         if not found and not matched:
             raise typer.BadParameter(
                 f"no needs matched --program {program!r}: check the title "

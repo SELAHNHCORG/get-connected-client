@@ -134,10 +134,10 @@ Both credentials can equally come from ``GALAXY_API_KEY`` and
    with GalaxyClient() as client:
        agency = client.agencies.get(1)
 
-To change a few fields on a record, use ``patch``: it fetches the row,
-merges your fields over it and sends the whole body, which is what the
-API's full-replacement ``PUT`` demands. ``update`` sends exactly what you
-give it, for when you already hold a complete body:
+To change a few fields on a record, use ``patch``: it fetches the row for
+the fields the API requires on every ``PUT`` and sends those plus yours.
+``update`` sends exactly what you give it, for when you already hold a
+complete body:
 
 .. code-block:: python
 
@@ -155,9 +155,9 @@ give it, for when you already hold a complete body:
 ``prepare_patch`` writes nothing: its
 :class:`~get_connected_client.resources.base.PatchPlan` carries the
 ``body`` a ``PUT`` would send, the ``changes`` your fields make to the
-record, and ``missing_required``, the required fields the merge could not
-supply. A few fields cannot be carried over from a fetched record at all
--- see :ref:`Updates are merged <cli-updates-are-merged>` for the list.
+record, and ``missing_required``, the required fields the record could not
+supply. ``blank_required`` names those the record holds blank. See
+:ref:`What gets sent <cli-updates-are-merged>`.
 
 Write safety, in brief
 -----------------------
@@ -173,8 +173,8 @@ and asks for confirmation before touching the network:
    Proceed? [y/N]:
 
 ``update`` commands go further and show only the fields that will change,
-since the body they send is the whole record merged with your input -- see
-:ref:`Updates are merged <cli-updates-are-merged>`.
+leaving out the required fields sent along with them -- see
+:ref:`What gets sent <cli-updates-are-merged>`.
 
 Pass ``--yes``/``-y`` to skip the prompt in scripts, or ``--read-only`` (or
 ``GALAXY_READ_ONLY=1``) to block writes outright, at the client or CLI

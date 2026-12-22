@@ -54,7 +54,7 @@ def list_teams(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive teams; omit for the server default.",
+        help="Include inactive teams; left out by default.",
     ),
 ) -> None:
     """List teams, paging through every match."""
@@ -64,8 +64,7 @@ def list_teams(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
     )
     output(state, rows, LIST_COLUMNS, title="Teams")
@@ -110,7 +109,10 @@ def create_team(
 @teams_app.command("delete")
 @handle_errors
 def delete_team(ctx: typer.Context, id: int = _ID) -> None:
-    """Delete a team (a soft delete: the record is marked inactive)."""
+    """Delete a team (a soft delete: the record is marked inactive).
+
+    This also cancels its members' sign-ups.
+    """
     state = get_state(ctx)
     confirm_write(state, f"DELETE {state.client.teams.url(id)}")
     state.client.teams.delete(id)
@@ -128,15 +130,23 @@ def add_member(
     ctx: typer.Context,
     id: int = _ID,
     member: int = _MEMBER,
-    sch_id: int | None = typer.Option(
-        None, "--sch-id", help="Schedule ID for the member's shift."
+    sch_id: int = typer.Option(
+        ..., "--sch-id", help="ID of the shift for a new sign-up."
+    ),
+    leader: bool = typer.Option(
+        False, "--leader", help="Make a new sign-up a team leader."
     ),
 ) -> None:
-    """Attach a member to a team."""
+    """Sign a user up for the team's need as a member.
+
+    Someone already signed up with the team keeps their shift and leader flag.
+    """
     state = get_state(ctx)
-    fields = {} if sch_id is None else {"sch_id": sch_id}
+    fields = {"sch_id": sch_id, **({"leader": "Yes"} if leader else {})}
     confirm_write(state, f"POST {state.client.teams.url(id, 'member', member)}", fields)
-    output_result(state, state.client.teams.add_member(id, member, sch_id=sch_id))
+    output_result(
+        state, state.client.teams.add_member(id, member, sch_id=sch_id, leader=leader)
+    )
 
 
 @teams_app.command("remove-member")

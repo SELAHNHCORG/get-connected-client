@@ -96,7 +96,7 @@ def test_user_model_fields():
         "updated_at",
     ):
         assert field in User.model_fields
-    assert len(User.model_fields) == 33
+    assert len(User.model_fields) == 34
 
 
 def test_hour_model_nested():
@@ -114,7 +114,7 @@ def test_hour_model_nested():
     assert hour.user and hour.user.user_fname == "Ada"
     assert hour.need and hour.need.need_title == "Sort cans"
     assert hour.groups and hour.groups[0].group_title == "Team"
-    assert len(Hour.model_fields) == 20
+    assert len(Hour.model_fields) == 22
 
 
 def test_hour_groups_tolerates_bare_object():
@@ -127,7 +127,9 @@ def test_hour_groups_tolerates_bare_object():
 
 
 def test_small_user_models():
-    assert BenchmarkMini.model_validate({"id": "1", "update_at": "x"}).update_at == "x"
+    assert (
+        BenchmarkMini.model_validate({"id": "1", "updated_at": "x"}).updated_at == "x"
+    )
     assert UserOneclick.model_validate({"link": "http://x/"}).link == "http://x/"
     opt = UserOptouts.model_validate({"id": "2", "optout_areas": ["blast"]})
     assert opt.optout_areas == ["blast"]
@@ -350,9 +352,12 @@ def test_optout_bodies(client, api):
 
 def test_set_registration_answers_body(client, api):
     route = api.post("/users/5/registrationQuestions").respond(status_code=201)
-    answers = [{"question_id": "431255", "answer": ["First answer"]}]
+    answers = [{"question_id": "431255", "answer": ["1"], "other": "2"}]
     Users(client).set_registration_answers(5, answers)
-    assert json.loads(route.calls.last.request.content) == {"answers": answers}
+    assert json.loads(route.calls.last.request.content) == {
+        "answers": [{"question_id": 431255, "answer": ["1"], "other": "2"}]
+    }
+    assert answers[0]["question_id"] == "431255"  # the caller's dict is kept
 
 
 def test_client_attaches_namespace(client):
@@ -441,17 +446,11 @@ def test_cli_list_json(api, cli_env):
     assert json.loads(result.output)[0]["user_email"] == "ada@example.com"
 
 
-def test_cli_list_status_repeatable(api, cli_env):
+def test_cli_list_status(api, cli_env):
     route = api.get("/users").respond(json={"data": [USER_ROW]})
-    result = runner.invoke(
-        app,
-        ["users", "list", "--status", "active", "--status", "pending"],
-    )
+    result = runner.invoke(app, ["users", "list", "--status", "pending"])
     assert result.exit_code == 0, result.output
-    assert route.calls.last.request.url.params.get_list("user_status") == [
-        "active",
-        "pending",
-    ]
+    assert route.calls.last.request.url.params.get_list("user_status") == ["pending"]
 
 
 def test_cli_list_passes_filters(api, cli_env):
@@ -491,6 +490,14 @@ def test_cli_create_declined_makes_no_request(api, cli_env):
     result = runner.invoke(app, ["users", "create", "--email", "a@b.c"], input="n\n")
     assert result.exit_code != 0
     assert not api.calls
+
+
+def test_cli_create_prompt_says_it_sends_mail(api, cli_env):
+    """POST /users queues the new-member welcome email."""
+    result = runner.invoke(app, ["users", "create", "--email", "a@b.c"], input="n\n")
+    assert result.exit_code != 0
+    assert not api.calls
+    assert "POST /users (sends mail)" in result.output
 
 
 def test_cli_create_confirmed(api, cli_env):
@@ -551,13 +558,32 @@ def test_cli_update_prompt_shows_only_changes(api, cli_env):
     )
     assert result.exit_code == 0, result.output
     assert "PUT /users/5" in result.output
-    assert "merged over the current record" in result.output
+    assert "with the record's required fields" in result.output
     assert "user_city" in result.output
     assert "(none)" in result.output
     # Unchanged fields are carried over silently, not listed.
     assert "Lovelace" not in result.output
-    assert "required" not in result.output  # nothing missing on a full row
+    assert "lacks fields" not in result.output  # nothing missing on a full row
     assert route.called
+
+
+def test_cli_update_prompt_without_required_fields_to_add(api, cli_env):
+    """Every required field is itself a change, so the prompt claims no extras."""
+    api.get("/users/5").respond(json={"data": USER_ROW})
+    route = api.put("/users/5").respond(json={})
+    changes = {
+        "user_fname": "Grace",
+        "user_lname": "Hopper",
+        "user_email": "grace@example.com",
+        "user_status": "inactive",
+    }
+    result = runner.invoke(
+        app, ["users", "update", "5", "--data", json.dumps(changes)], input="y\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert "PUT /users/5" in result.output
+    assert "required fields" not in result.output
+    assert json.loads(route.calls.last.request.content) == changes
 
 
 def test_cli_update_warns_about_missing_required(api, cli_env):
@@ -572,6 +598,26 @@ def test_cli_update_warns_about_missing_required(api, cli_env):
     assert "required" in result.stderr
     assert "user_status" in result.stderr
     assert route.called
+
+
+def test_cli_update_warns_about_blank_required(api, cli_env):
+    row = {
+        "id": "5",
+        "user_fname": "",
+        "user_lname": "Lovelace",
+        "user_email": "ada@example.com",
+        "user_status": "active",
+    }
+    api.get("/users/5").respond(json={"data": row})
+    route = api.put("/users/5").respond(json={"data": row})
+    result = runner.invoke(
+        app, ["--yes", "users", "update", "5", "--data", '{"user_notes":"hi"}']
+    )
+    assert result.exit_code == 0, result.output
+    stderr = " ".join(result.stderr.split())
+    assert "blank" in stderr and "user_fname" in stderr and "422" in stderr
+    assert "user_lname" not in stderr
+    assert json.loads(route.calls.last.request.content)["user_fname"] == ""
 
 
 def test_cli_update_missing_required_warning_keeps_stdout_parseable(api, cli_env):
@@ -786,7 +832,9 @@ def test_cli_set_registration_answers(api, cli_env):
         app, ["--yes", "users", "set-registration-answers", "5", "--data", body]
     )
     assert result.exit_code == 0, result.output
-    assert json.loads(route.calls.last.request.content) == json.loads(body)
+    assert json.loads(route.calls.last.request.content) == {
+        "answers": [{"question_id": 1, "answer": ["blue"]}]
+    }
 
 
 def test_cli_set_registration_answers_requires_answers(api, cli_env):
@@ -934,10 +982,10 @@ def test_cli_set_extras_requires_extras_array(api, cli_env):
 
 @pytest.mark.parametrize(
     "flag,expected",
-    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", "No")],
+    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", None)],
 )
-def test_cli_show_inactive_is_tri_state(api, cli_env, flag, expected):
-    """Omitted means "take the server default", not "send No"."""
+def test_cli_show_inactive_is_sent_only_when_on(api, cli_env, flag, expected):
+    """Only --show-inactive sends it: /needs reads "No" as on."""
     route = api.get("/users").respond(json={"data": [USER_ROW]})
     result = runner.invoke(app, ["users", "list", *([flag] if flag else [])])
     assert result.exit_code == 0, result.output

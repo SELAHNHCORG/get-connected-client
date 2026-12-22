@@ -1,10 +1,11 @@
 """The interactive gates in front of every CLI write against production.
 
-:func:`confirm_write` shows verbatim the body a command will send -- every
-``create``, every ``delete``, and an ``update --replace``. :func:`confirm_patch`
-is the merged-``update`` gate: the body on the wire is the whole record, so it
-shows only the fields that change, and :func:`warn_missing_required` names the
-required fields the merge could not supply.
+:func:`confirm_write` shows the body a command will send -- every ``create``,
+every ``delete``, and an ``update --replace`` -- verbatim apart from number
+conversion. :func:`confirm_patch` is the merged-``update`` gate: the body on
+the wire is the required fields plus the changes, so it shows only the fields
+that change. :func:`warn_missing_required` names the required fields the record
+could not supply, and :func:`warn_blank_required` those it holds blank.
 """
 
 from __future__ import annotations
@@ -59,14 +60,40 @@ def warn_missing_required(plan: PatchPlan) -> None:
         )
 
 
+def warn_blank_required(plan: PatchPlan) -> None:
+    """Say which required fields the record holds blank, if any.
+
+    Like :func:`warn_missing_required`: stderr, with or without ``--yes``, and
+    never blocking.
+    """
+    if plan.blank_required:
+        err_console.print(
+            "[yellow]Warning:[/] these required fields are blank on the record: "
+            + ", ".join(plan.blank_required)
+            + " -- the API may reject them (422). Pass them explicitly."
+        )
+
+
+def warn_end_unchanged() -> None:
+    """Say that an hour record's end time will not move with the update.
+
+    Like :func:`warn_missing_required`: stderr, with or without ``--yes``, and
+    never blocking.
+    """
+    err_console.print(
+        "[yellow]Warning:[/] the end time was left unchanged: it could not be "
+        "worked out from the start and hours. Pass hour_date_end in --data to set it."
+    )
+
+
 def confirm_patch(state: Any, description: str, plan: PatchPlan) -> None:
     """Show only what a merged update changes and require consent.
 
-    The payload on the wire is the whole record (see
-    :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`);
-    printing it would bury the two fields the operator typed under thirty
-    they did not. So this lists the changed fields alone, current value
-    beside new, and says the rest is carried over.
+    The payload on the wire is the record's required fields plus the changes
+    (see
+    :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`).
+    The table lists the changed fields alone, current value beside new, and
+    the prompt says when required fields go with them.
 
     Values are folded across as many lines as they take, never truncated:
     for the same reason :mod:`~get_connected_client.cli._output` never
@@ -76,12 +103,12 @@ def confirm_patch(state: Any, description: str, plan: PatchPlan) -> None:
     :raises typer.Abort: the operator declined.
     """
     warn_missing_required(plan)
+    warn_blank_required(plan)
     if state.assume_yes:
         return
-    console.print(
-        f"[bold red]About to write to the API:[/] {description} "
-        "(merged over the current record)"
-    )
+    # Not every endpoint requires fields, and the caller may have named them all.
+    suffix = " (with the record's required fields)" if plan.carried else ""
+    console.print(f"[bold red]About to write to the API:[/] {description}{suffix}")
     table = Table(show_header=True, header_style="bold", box=None, pad_edge=False)
     table.add_column("field", overflow="fold")
     table.add_column("current", overflow="fold")

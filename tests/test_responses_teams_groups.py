@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
+import typer
 import yaml
 from typer.testing import CliRunner
 
@@ -29,7 +30,7 @@ RESPONSE_ROW = {
     "id": "7",
     "domain_id": "1",
     "response_status": "confirmed",
-    "response_date_added": "2024-03-01 12:00:00",
+    "created_at": "2024-03-01 12:00:00",
 }
 
 TEAM_ROW = {
@@ -133,7 +134,7 @@ def test_group_model_fields():
         "questions_join",
     ):
         assert field in Group.model_fields
-    assert len(Group.model_fields) == 24
+    assert len(Group.model_fields) == 26
 
 
 def test_group_nested_fields_parse():
@@ -163,10 +164,11 @@ def test_group_user_model_fields():
     assert len(GroupUser.model_fields) == 6
 
 
-def test_group_to_request_drops_membership_and_keeps_ug_type_absent(client):
+def test_group_to_request_drops_membership(client):
     group = Group.model_validate(
         {
             **GROUP_ROW,
+            "ug_type": "gc",
             "users": [{"id": "1", "user_fname": "A"}],
             "needs": [{"id": "2", "need_title": "N"}],
             "agencies": [{"id": "3", "agency_name": "G"}],
@@ -175,8 +177,11 @@ def test_group_to_request_drops_membership_and_keeps_ug_type_absent(client):
         }
     )
     body = Groups(client).to_request(group)
-    assert body == {"ug_title": "Rotary Club", "ug_status": "active"}
-    assert "ug_type" not in body
+    assert body == {
+        "ug_title": "Rotary Club",
+        "ug_status": "active",
+        "ug_type": "gc",
+    }
 
 
 def test_group_patch_sends_filtered_body(client, api):
@@ -207,20 +212,16 @@ def test_response_to_request_derives_ids(client):
         }
     )
     assert Responses(client).to_request(response) == {
-        "response_date_added": "2024-03-01 12:00:00",
         "response_note": "Bring gloves",
-        "need_id": "42",
-        "user_id": "5",
-        "schedule_ids": ["77"],
-        "team_id": "3",
+        "need_id": 42,
+        "user_id": 5,
     }
 
 
 def test_response_to_request_without_nested_objects(client):
-    """Pins the body a shiftless response produces; the PUT would 422 on the
-    missing schedule_ids (see Responses.to_request)."""
+    """No nested objects, so no ids to derive."""
     body = Responses(client).to_request(Response.model_validate(RESPONSE_ROW))
-    assert body == {"response_date_added": "2024-03-01 12:00:00"}
+    assert body == {}
 
 
 def test_response_patch_sends_derived_body(client, api):
@@ -237,13 +238,9 @@ def test_response_patch_sends_derived_body(client, api):
     route = api.put("/responses/7").respond(json={"data": RESPONSE_ROW})
     Responses(client).patch(7, response_note="Bring gloves and hat")
     assert json.loads(route.calls.last.request.content) == {
-        # response_date_added must be re-sent: omitting it resets the
-        # sign-up date to now (spec).
-        "response_date_added": "2024-03-01 12:00:00",
         "response_note": "Bring gloves and hat",
-        "need_id": "42",
-        "user_id": "5",
-        "schedule_ids": ["77"],
+        "need_id": 42,
+        "user_id": 5,
     }
 
 
@@ -296,7 +293,7 @@ def test_responses_create_body(client, api):
         "need_id": 42,
         "user_id": 4,
         "team_id": 3,
-        "schedule_ids": ["1"],
+        "schedule_ids": [1],
         "response_note": "Bring gloves",
     }
 
@@ -374,12 +371,17 @@ def test_teams_list_show_inactive_is_sent(client, api):
 @pytest.mark.parametrize(
     "call,method,path,body",
     [
-        (lambda t: t.add_member(3, 4), "POST", "/teams/3/member/4", {}),
         (
             lambda t: t.add_member(3, 4, sch_id=99),
             "POST",
             "/teams/3/member/4",
             {"sch_id": 99},
+        ),
+        (
+            lambda t: t.add_member(3, 4, sch_id=99, leader=True),
+            "POST",
+            "/teams/3/member/4",
+            {"sch_id": 99, "leader": "Yes"},
         ),
         (lambda t: t.remove_member(3, 4), "DELETE", "/teams/3/member/4", None),
     ],
@@ -390,6 +392,12 @@ def test_teams_relationship_writes(client, api, call, method, path, body):
     assert route.called
     if body is not None:
         assert json.loads(route.calls.last.request.content) == body
+
+
+def test_teams_add_member_sends_sch_id_as_a_number(client, api):
+    route = api.post("/teams/3/member/4").respond(status_code=201)
+    Teams(client).add_member(3, 4, sch_id="99")
+    assert json.loads(route.calls.last.request.content) == {"sch_id": 99}
 
 
 def test_client_attaches_teams_namespace(client):
@@ -590,11 +598,9 @@ def test_cli_responses_update_merges_data(api, cli_env):
     )
     assert result.exit_code == 0, result.output
     assert json.loads(route.calls.last.request.content) == {
-        "response_date_added": "2024-03-01 12:00:00",
         "response_note": "Bring gloves and hat",
-        "need_id": "42",
-        "user_id": "4",
-        "schedule_ids": ["99"],
+        "need_id": 42,
+        "user_id": 4,
     }
 
 
@@ -784,8 +790,8 @@ def test_cli_groups_update_merges_data(api, cli_env):
         "ug_status": "inactive",
         "ug_description": "Local service club",
     }
-    # ug_type is required by the PUT and never returned by GET, so the merge
-    # cannot derive it: the operator has to hear about it.
+    # ug_type is required by the PUT and this row has none, so the merge cannot
+    # fill it: the operator has to hear about it.
     assert "ug_type" in result.stderr
 
 
@@ -861,3 +867,46 @@ def test_namespaces_attached(client):
     assert isinstance(client.responses, Responses)
     assert isinstance(client.teams, Teams)
     assert isinstance(client.groups, Groups)
+
+
+def test_cli_teams_add_member_leader(api, cli_env):
+    route = api.post("/teams/3/member/4").respond(status_code=201)
+    result = runner.invoke(
+        app,
+        ["--yes", "teams", "add-member", "3", "4", "--sch-id", "99", "--leader"],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(route.calls.last.request.content) == {
+        "sch_id": 99,
+        "leader": "Yes",
+    }
+
+
+def test_cli_teams_add_member_needs_a_shift(api, cli_env):
+    result = runner.invoke(app, ["--yes", "teams", "add-member", "3", "4"])
+    assert result.exit_code == 2
+    assert not api.calls
+
+
+def test_cli_responses_update_has_no_team_option(api, cli_env):
+    result = runner.invoke(app, ["--yes", "responses", "update", "7", "--team-id", "3"])
+    assert result.exit_code == 2
+    assert not api.calls
+
+
+def test_cli_teams_add_member_prompt_matches_body(api, cli_env):
+    route = api.post("/teams/3/member/4").respond(status_code=201)
+    args = ["teams", "add-member", "3", "4", "--sch-id", "99", "--leader"]
+    result = runner.invoke(app, args, input="y\n")
+    assert result.exit_code == 0, result.output
+    shown = result.output.split("Proceed?")[0]
+    body = json.loads(route.calls.last.request.content)
+    assert json.loads(shown[shown.index("{") : shown.rindex("}") + 1]) == body
+
+
+def test_add_member_says_it_applies_to_new_sign_ups_only():
+    command = typer.main.get_command(app).commands["teams"].commands["add-member"]
+    helps = {param.name: getattr(param, "help", "") for param in command.params}
+    assert "new sign-up" in helps["sch_id"]
+    assert "new sign-up" in helps["leader"]
+    assert "new sign-up" in " ".join(Teams.add_member.__doc__.split())

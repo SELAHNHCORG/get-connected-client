@@ -1,9 +1,9 @@
 """The merged-update flow every ``update`` command shares.
 
-The API's PUT is a full replacement, so a bare ``--data '{"x": 1}'`` is
-rejected with 422 for every required field it lacks. Each ``update`` command
-therefore hands its fields to :func:`run_update`, which fetches the record,
-merges, shows the diff and sends the whole body -- unless ``--replace`` asks
+Most of the API's PUTs demand their required fields every time, so a bare
+``--data '{"x": 1}'`` is rejected with 422. Each ``update`` command therefore
+hands its fields to :func:`run_update`, which fetches the record, shows the diff
+and sends the required fields plus the ones named -- unless ``--replace`` asks
 for the raw PUT.
 """
 
@@ -57,35 +57,44 @@ def _no_changes(state: Any, message: str) -> None:
         err_console.print(message)
 
 
-def run_update(
-    state: Any, resource: _Updatable, id: int, fields: dict[str, Any], *, replace: bool
-) -> None:
-    """Confirm and send an update of *id* on *resource*.
+def reject_id(fields: dict[str, Any]) -> None:
+    """Refuse an ``id`` among the fields to send.
 
-    With *replace* false (the default) the record is fetched, *fields* are
-    merged over it and only the changed fields are shown for confirmation;
-    when nothing would change, nothing is written. With *replace* true,
-    *fields* are shown and sent verbatim -- no fetch, no merge -- after a
-    warning naming any required field the body lacks.
-
-    :param resource: a namespace with ``required_fields``, ``url``,
-        ``prepare_patch`` and ``update`` (any
-        :class:`~get_connected_client.resources.base.UpdateMixin`).
-    :raises typer.BadParameter: *fields* names ``id``; the row is chosen by
-        the positional argument, and a body ``id`` would be sent as data.
+    :raises typer.BadParameter: *fields* names ``id``; the row is chosen by the
+        positional argument, and a body ``id`` would be sent as data.
     """
     if "id" in fields:
         raise typer.BadParameter(
             "must not set 'id'; the record is chosen by the ID argument",
             param_hint="--data",
         )
+
+
+def run_update(
+    state: Any, resource: _Updatable, id: int, fields: dict[str, Any], *, replace: bool
+) -> None:
+    """Confirm and send an update of *id* on *resource*.
+
+    With *replace* false (the default) the record is fetched, *fields* are
+    sent with its required fields and only the changed fields are shown for
+    confirmation; when nothing would change, nothing is written. With
+    *replace* true, *fields* are shown and sent verbatim apart from number
+    conversion -- no fetch, no merge -- after a warning naming any required
+    field the body lacks.
+
+    :param resource: a namespace with ``required_fields``, ``url``,
+        ``prepare_patch`` and ``update`` (any
+        :class:`~get_connected_client.resources.base.UpdateMixin`).
+    :raises typer.BadParameter: *fields* names ``id`` (see :func:`reject_id`).
+    """
+    reject_id(fields)
     if not fields:
         _no_changes(state, "[yellow]Nothing to update:[/] name at least one field.")
         return
     target = f"PUT {resource.url(id)}"
     if replace:
-        # No fetch means no merged body to check, but the operator can still
-        # be told which required fields this body is missing before it goes.
+        # No fetch means no record to fill required fields from, but the
+        # operator can still be told which ones this body lacks before it goes.
         warn_missing_required(
             PatchPlan(
                 current={},
