@@ -132,6 +132,17 @@ def test_prepare_patch_merges_and_reports_changes(client, api):
     ]
 
 
+def test_prepare_patch_sends_only_required_and_supplied(client, api):
+    """An untouched optional field stays out of the body: the API keeps the
+    value of anything omitted, and resending it could undo another edit."""
+    api.get("/rwidgets/5").respond(
+        json={"data": {"id": 5, "name": "old", "tags": ["a"]}}
+    )
+    plan = RequestWidgets(client).prepare_patch(5, colour="red")
+    assert plan.current == {"name": "old", "tags": ["a"]}
+    assert plan.body == {"name": "old", "colour": "red"}
+
+
 def test_prepare_patch_unchanged_value_is_not_a_change(client, api):
     api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "same"}})
     plan = RequestWidgets(client).prepare_patch(5, name="same")

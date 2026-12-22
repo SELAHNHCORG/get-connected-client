@@ -133,7 +133,6 @@ def test_patch_sends_filtered_body(client, api):
     assert json.loads(route.calls.last.request.content) == {
         "agency_name": "Helping Hands",
         "agency_city": "X",
-        "agency_state": "IL",
         "agency_status": "active",
     }
 
@@ -345,7 +344,6 @@ def test_cli_update_merges_data(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "agency_name": "Helping Hands",
         "agency_city": "X",
-        "agency_state": "IL",
         "agency_status": "active",
     }
 

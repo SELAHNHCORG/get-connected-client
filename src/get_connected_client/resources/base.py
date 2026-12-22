@@ -35,10 +35,11 @@ class PatchPlan:
 
     :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`
     returns this. ``current`` is the fetched row translated by
-    :meth:`~get_connected_client.resources.base.Resource.to_request`; ``body``
-    is ``current`` with the supplied fields laid over it -- the exact JSON a
-    following PUT sends; ``changes`` lists the supplied fields whose value
-    differs from ``current``, in the order they were supplied.
+    :meth:`~get_connected_client.resources.base.Resource.to_request`, used to
+    work out ``changes``; ``body`` is the required fields of ``current`` with
+    the supplied fields laid over them -- the exact JSON a following PUT sends;
+    ``changes`` lists the supplied fields whose value differs from ``current``,
+    in the order they were supplied.
 
     ``missing_required`` names the fields this endpoint's request schema marks
     required that ``body`` does not carry. A field the caller supplied as
@@ -394,9 +395,9 @@ class UpdateMixin(Resource[M]):
     """Adds :meth:`update`, :meth:`prepare_patch` and :meth:`patch` (PUT
     operations) to a namespace whose endpoint accepts PUTs.
 
-    ``update`` sends a caller-supplied body verbatim; ``prepare_patch`` and
-    ``patch`` fetch the row first and merge, since the API's PUT is a full
-    replacement.
+    ``update`` sends a caller-supplied body; ``prepare_patch`` and ``patch``
+    fetch the row first to fill in the fields the endpoint requires on every
+    PUT.
     """
 
     def _put(self, id: int, body: dict[str, Any]) -> M | dict[str, Any] | None:
@@ -410,11 +411,10 @@ class UpdateMixin(Resource[M]):
     def update(self, id: int, **fields: Any) -> M | dict[str, Any] | None:
         """PUT *fields* to the row with this *id*, verbatim.
 
-        The API treats PUT as a **full replacement**: every field the request
-        schema marks required must be present or the server answers 422,
-        whatever the row already holds. To change a subset of fields use
-        :meth:`patch`, which fetches the row and merges for you. Use this
-        method when you already have a complete, valid body.
+        The API keeps the value of any field left out, but answers 422 when a
+        field the request schema marks required is missing, whatever the row
+        already holds. To change a few fields use :meth:`patch`, which supplies
+        the required ones for you.
 
         :param id: the row to modify.
         :param fields: the request body, sent as-is.
@@ -426,13 +426,13 @@ class UpdateMixin(Resource[M]):
         return self._put(id, fields)
 
     def prepare_patch(self, id: int, **fields: Any) -> PatchPlan:
-        """Fetch the row, translate it and lay *fields* over it -- no write.
+        """Fetch the row and build the body changing *fields* -- no write.
 
         The current record is fetched, passed through
         :meth:`~get_connected_client.resources.base.Resource.to_request`, and
-        *fields* are merged on top after the same int-to-string wire pass
-        the fetched values get; the supplied fields always win, including
-        keys outside
+        the required fields are taken from it. *fields* go on top after the
+        same int-to-string wire pass the fetched values get, and nothing else
+        is sent; the supplied fields always win, including keys outside
         :attr:`~get_connected_client.resources.base.Resource.request_fields`
         (the caller may know something the spec does not). The returned plan
         carries the body a PUT would send and the list of fields that actually
@@ -445,21 +445,22 @@ class UpdateMixin(Resource[M]):
             :attr:`~get_connected_client.resources.base.Resource.request_fields`
             and does not override
             :meth:`~get_connected_client.resources.base.Resource.to_request`,
-            so there is no base to merge over.
+            so there is no record to take required fields from.
         :raises NotFoundError: no such row.
         :return: the :class:`PatchPlan`.
         """
         if not self.request_fields and type(self).to_request is Resource.to_request:
             raise NotImplementedError(
                 f"{type(self).__name__} declares no request_fields, so a merged "
-                "update has no base to merge over; use update() with a full body"
+                "update has no record to take required fields from; use update()"
             )
         current = self.to_request(self._get_one(self._url(id)))
         # Supplied fields win, but go through the same wire pass as the
         # fetched ones: a caller's ``agency_id=4`` or ``schedule_ids=[77]``
         # must not put a JSON number in a body the spec types as strings.
         supplied = {name: _wire(value) for name, value in fields.items()}
-        body = {**current, **supplied}
+        required = {k: v for k, v in current.items() if k in self.required_fields}
+        body = {**required, **supplied}
         changes = [
             Change(field=name, old=current.get(name), new=value)
             for name, value in supplied.items()
@@ -475,9 +476,10 @@ class UpdateMixin(Resource[M]):
     def patch(self, id: int, **fields: Any) -> M | dict[str, Any] | None:
         """Change only *fields* on the row with this *id*.
 
-        Two requests: a GET to read the row and a PUT of the merged body
-        (see :meth:`prepare_patch`). This is what you want for "set the
-        notes on this user"; :meth:`update` is for sending a complete body.
+        Two requests: a GET to read the row and a PUT of the required fields
+        plus *fields* (see :meth:`prepare_patch`). This is what you want for
+        "set the notes on this user"; :meth:`update` is for sending a body you
+        built yourself.
 
         :param id: the row to modify.
         :param fields: the attributes to change.

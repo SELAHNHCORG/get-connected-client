@@ -121,7 +121,7 @@ def test_event_to_request_stringifies_event_area_id(client):
     assert body["event_area_id"] == "9"
 
 
-def test_event_patch_sends_event_tags(client, api):
+def test_event_patch_leaves_tags_alone(client, api):
     api.get("/events/42").respond(
         json={"data": {**EVENT_ROW, "tags": [{"id": "1", "name": "Fair"}]}}
     )
@@ -131,7 +131,6 @@ def test_event_patch_sends_event_tags(client, api):
         "event_title": "Volunteer Fair",
         "event_date_start": "2024-03-01 08:00:00",
         "event_location": "Town Hall",
-        "event_tags": ["Fair"],
     }
 
 
@@ -192,8 +191,6 @@ def test_hour_patch_sends_derived_body(client, api):
         "hour_hours": "3",
         "hour_status": "denied",
         "hour_start": "2024-03-01 08:00:00",
-        "user_id": "5",
-        "group_ids": ["9"],
     }
 
 

@@ -551,12 +551,12 @@ def test_cli_update_prompt_shows_only_changes(api, cli_env):
     )
     assert result.exit_code == 0, result.output
     assert "PUT /users/5" in result.output
-    assert "merged over the current record" in result.output
+    assert "with the record's required fields" in result.output
     assert "user_city" in result.output
     assert "(none)" in result.output
     # Unchanged fields are carried over silently, not listed.
     assert "Lovelace" not in result.output
-    assert "required" not in result.output  # nothing missing on a full row
+    assert "lacks fields" not in result.output  # nothing missing on a full row
     assert route.called
 
 

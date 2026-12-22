@@ -754,7 +754,6 @@ def test_cli_benchmarks_update_merges_data(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "benchmark_status": "inactive",
         "benchmark_title": "10 Hours",
-        "benchmark_hours": "10",
     }
 
 

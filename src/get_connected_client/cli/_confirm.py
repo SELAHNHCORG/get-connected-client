@@ -2,9 +2,10 @@
 
 :func:`confirm_write` shows verbatim the body a command will send -- every
 ``create``, every ``delete``, and an ``update --replace``. :func:`confirm_patch`
-is the merged-``update`` gate: the body on the wire is the whole record, so it
-shows only the fields that change, and :func:`warn_missing_required` names the
-required fields the merge could not supply.
+is the merged-``update`` gate: the body on the wire is the required fields plus
+the changes, so it shows only the fields that change, and
+:func:`warn_missing_required` names the required fields the merge could not
+supply.
 """
 
 from __future__ import annotations
@@ -62,11 +63,11 @@ def warn_missing_required(plan: PatchPlan) -> None:
 def confirm_patch(state: Any, description: str, plan: PatchPlan) -> None:
     """Show only what a merged update changes and require consent.
 
-    The payload on the wire is the whole record (see
-    :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`);
-    printing it would bury the two fields the operator typed under thirty
-    they did not. So this lists the changed fields alone, current value
-    beside new, and says the rest is carried over.
+    The payload on the wire is the record's required fields plus the changes
+    (see
+    :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`).
+    The table lists the changed fields alone, current value beside new, and
+    the prompt says the required fields go with them.
 
     Values are folded across as many lines as they take, never truncated:
     for the same reason :mod:`~get_connected_client.cli._output` never
@@ -80,7 +81,7 @@ def confirm_patch(state: Any, description: str, plan: PatchPlan) -> None:
         return
     console.print(
         f"[bold red]About to write to the API:[/] {description} "
-        "(merged over the current record)"
+        "(with the record's required fields)"
     )
     table = Table(show_header=True, header_style="bold", box=None, pad_edge=False)
     table.add_column("field", overflow="fold")

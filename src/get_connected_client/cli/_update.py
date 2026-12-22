@@ -1,9 +1,9 @@
 """The merged-update flow every ``update`` command shares.
 
-The API's PUT is a full replacement, so a bare ``--data '{"x": 1}'`` is
-rejected with 422 for every required field it lacks. Each ``update`` command
-therefore hands its fields to :func:`run_update`, which fetches the record,
-merges, shows the diff and sends the whole body -- unless ``--replace`` asks
+Most of the API's PUTs demand their required fields every time, so a bare
+``--data '{"x": 1}'`` is rejected with 422. Each ``update`` command therefore
+hands its fields to :func:`run_update`, which fetches the record, shows the diff
+and sends the required fields plus the ones named -- unless ``--replace`` asks
 for the raw PUT.
 """
 
@@ -63,7 +63,8 @@ def run_update(
     """Confirm and send an update of *id* on *resource*.
 
     With *replace* false (the default) the record is fetched, *fields* are
-    merged over it and only the changed fields are shown for confirmation;
+    sent with its required fields and only the changed fields are shown for
+    confirmation;
     when nothing would change, nothing is written. With *replace* true,
     *fields* are shown and sent verbatim -- no fetch, no merge -- after a
     warning naming any required field the body lacks.
@@ -84,7 +85,7 @@ def run_update(
         return
     target = f"PUT {resource.url(id)}"
     if replace:
-        # No fetch means no merged body to check, but the operator can still
+        # No fetch means no record to fill required fields from, but the operator can still
         # be told which required fields this body is missing before it goes.
         warn_missing_required(
             PatchPlan(

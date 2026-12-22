@@ -164,11 +164,8 @@ def test_patch_sends_flattened_body(client, api):
     assert json.loads(route.calls.last.request.content) == {
         "need_title": "Park Cleanup",
         "need_status": "active",
-        "need_date": "2024-03-01",
         "need_body": "Bring gloves",
         "agency_id": "3",
-        "tags": ["Outdoors"],
-        "groups": ["7"],
     }
 
 
@@ -472,7 +469,6 @@ def test_cli_update_merges_data(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "need_title": "Park Cleanup",
         "need_status": "inactive",
-        "need_date": "2024-03-01",
     }
 
 
@@ -497,11 +493,8 @@ def test_cli_update_translates_nested_need(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "need_title": "Park Cleanup",
         "need_status": "active",
-        "need_date": "2024-03-01",
         "need_body": "Bring gloves",
         "agency_id": "3",
-        "tags": ["Outdoors"],
-        "groups": ["7"],
     }
 
 

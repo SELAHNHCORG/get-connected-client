@@ -237,9 +237,6 @@ def test_response_patch_sends_derived_body(client, api):
     route = api.put("/responses/7").respond(json={"data": RESPONSE_ROW})
     Responses(client).patch(7, response_note="Bring gloves and hat")
     assert json.loads(route.calls.last.request.content) == {
-        # response_date_added must be re-sent: omitting it resets the
-        # sign-up date to now (spec).
-        "response_date_added": "2024-03-01 12:00:00",
         "response_note": "Bring gloves and hat",
         "need_id": "42",
         "user_id": "5",
@@ -590,7 +587,6 @@ def test_cli_responses_update_merges_data(api, cli_env):
     )
     assert result.exit_code == 0, result.output
     assert json.loads(route.calls.last.request.content) == {
-        "response_date_added": "2024-03-01 12:00:00",
         "response_note": "Bring gloves and hat",
         "need_id": "42",
         "user_id": "4",
