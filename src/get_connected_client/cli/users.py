@@ -57,7 +57,7 @@ def list_users(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive users; omit for the server default.",
+        help="Include inactive users; left out by default.",
     ),
     status: str | None = typer.Option(
         None, "--status", help="active, pending, imported or inactive."
@@ -80,8 +80,7 @@ def list_users(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
         user_status=status,
         user_email=email,

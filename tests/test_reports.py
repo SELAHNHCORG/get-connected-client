@@ -140,6 +140,42 @@ def test_falls_back_to_unfiltered_scan(api, cli_env):
     assert "Park Cleanup" not in result.output
 
 
+@pytest.mark.parametrize("strict_title_filter", [False, True])
+def test_program_counts_archived_and_canceled_needs(api, cli_env, strict_title_filter):
+    """/needs hides archived and canceled needs unless each filter is sent."""
+    archived = {"id": "43", "need_title": "Hollywood Drop-In 2025"}
+    canceled = {"id": "44", "need_title": "Hollywood Drop-In Gala"}
+
+    def _needs(request):
+        params = request.url.params
+        if strict_title_filter and "need_title" in params:
+            return httpx.Response(404)
+        rows = [HOLLYWOOD]
+        if params.get("show_archived") == "Yes":
+            rows.append(archived)
+        if params.get("show_canceled") == "Yes":
+            rows.append(canceled)
+        return httpx.Response(200, json={"data": rows})
+
+    api.get("/needs").mock(side_effect=_needs)
+    api.get("/hours").mock(
+        side_effect=pages(
+            [
+                hour(1, 7, "2026-02-01"),
+                hour(2, 7, "2026-02-02", need_id=43),
+                hour(3, 7, "2026-02-03", need_id=44),
+            ]
+        )
+    )
+    result = runner.invoke(
+        app, ["--json", "reports", "attendance", "--program", "hollywood"]
+    )
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert [n["id"] for n in payload["needs"]] == [42, 43, 44]
+    assert payload["rows"][0]["programs_attended"] == 3
+
+
 def test_no_match_exits_with_help(api, cli_env):
     api.get("/needs").mock(side_effect=pages([OTHER_NEED]))
     result = runner.invoke(app, ["reports", "attendance", "--program", "hollywood"])

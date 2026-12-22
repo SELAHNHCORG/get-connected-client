@@ -365,9 +365,10 @@ class ListMixin(Resource[M]):
             ``"YYYY-MM-DD HH:MM"``.
         :param since_updated: server-side filter on last-modified time, same
             format as *since_created*.
-        :param show_inactive: ``True`` sends ``"Yes"`` and ``False`` sends
-            ``"No"``; ``None`` (the default) omits the parameter entirely and
-            takes the server default, which excludes inactive records.
+        :param show_inactive: ``True`` sends ``"Yes"`` to include inactive
+            records. ``False`` and ``None`` (the default) omit the parameter,
+            which leaves them out. ``"No"`` is never sent, because ``/needs``
+            reads it as on.
         :param filters: any further endpoint-specific query parameters.
             ``True`` is sent as ``"Yes"``; ``False`` and ``None`` values are
             dropped.
@@ -384,8 +385,8 @@ class ListMixin(Resource[M]):
                 if value is not False
             },
         }
-        if show_inactive is not None:
-            params["show_inactive"] = "Yes" if show_inactive else "No"
+        if show_inactive:
+            params["show_inactive"] = "Yes"
         for row in self._client.paginate(self.path, params, per_page=per_page):
             yield self.model.model_validate(row)
 

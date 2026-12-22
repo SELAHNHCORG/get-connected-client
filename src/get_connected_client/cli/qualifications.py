@@ -57,7 +57,7 @@ def list_qualifications(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive qualifications; omit for the server default.",
+        help="Include inactive qualifications; left out by default.",
     ),
 ) -> None:
     """List qualifications, paging through every match."""

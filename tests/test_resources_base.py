@@ -55,9 +55,10 @@ def test_list_boolean_filters(client, api):
 
 
 def test_list_show_inactive_false(client, api):
+    """/needs reads "No" as on, so off is said by leaving the parameter out."""
     route = api.get("/widgets").respond(json={"data": [{"id": 1, "name": "a"}]})
     list(Widgets(client).list(show_inactive=False))
-    assert route.calls.last.request.url.params["show_inactive"] == "No"
+    assert "show_inactive" not in route.calls.last.request.url.params
 
 
 def test_list_show_inactive_omitted(client, api):

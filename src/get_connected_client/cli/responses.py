@@ -52,7 +52,7 @@ def list_responses(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive responses; omit for the server default.",
+        help="Include inactive responses; left out by default.",
     ),
 ) -> None:
     """List responses, paging through every match."""
@@ -62,8 +62,7 @@ def list_responses(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
     )
     output(state, rows, LIST_COLUMNS, title="Responses")

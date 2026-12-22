@@ -316,10 +316,10 @@ needs, so two entries on one day are one program attended. The table adds a
 
 ``--program`` matches needs whose title contains the given text,
 case-insensitively: the ``/needs`` endpoint's own ``need_title`` filter is
-tried first, and the full need list (inactive included) is scanned as a
-fallback when that returns nothing. ``--need-id`` counts a need id exactly,
-skipping title resolution, and may be combined with ``--program``; at least
-one of the two is required.
+tried first, and the full need list is scanned as a fallback when that returns
+nothing. Both include inactive, archived and canceled needs. ``--need-id``
+counts a need id exactly, skipping title resolution, and may be combined with
+``--program``; at least one of the two is required.
 
 ``--full-scan`` trades completeness for speed: ``/hours`` has no need, user
 or attendance-date filter, so the report pages through every hour record and

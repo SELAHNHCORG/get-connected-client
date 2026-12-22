@@ -690,10 +690,10 @@ def test_cli_confirm_prompt_shows_the_wire_path(api, cli_env):
 
 @pytest.mark.parametrize(
     "flag,expected",
-    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", "No")],
+    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", None)],
 )
-def test_cli_show_inactive_is_tri_state(api, cli_env, flag, expected):
-    """Omitted means "take the server default", not "send No"."""
+def test_cli_show_inactive_is_sent_only_when_on(api, cli_env, flag, expected):
+    """Only --show-inactive sends it: /needs reads "No" as on."""
     route = api.get("/needs").respond(json={"data": [NEED_ROW]})
     result = runner.invoke(app, ["needs", "list", *([flag] if flag else [])])
     assert result.exit_code == 0, result.output

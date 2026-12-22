@@ -56,7 +56,7 @@ def list_needs(
     show_inactive: bool | None = typer.Option(
         None,
         "--show-inactive/--no-show-inactive",
-        help="Include inactive needs; omit for the server default.",
+        help="Include inactive needs; left out by default.",
     ),
     show_archived: bool = typer.Option(
         False, "--show-archived", help="Include archived needs."
@@ -84,8 +84,7 @@ def list_needs(
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
-        # Tri-state, passed through untouched: None omits the parameter and
-        # takes the server default, True sends Yes, False sends No.
+        # Only --show-inactive is sent; the other two cases omit the parameter.
         show_inactive=show_inactive,
         show_archived=show_archived,
         show_canceled=show_canceled,
