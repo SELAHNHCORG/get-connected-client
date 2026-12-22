@@ -65,8 +65,9 @@ def run_update(
     With *replace* false (the default) the record is fetched, *fields* are
     sent with its required fields and only the changed fields are shown for
     confirmation; when nothing would change, nothing is written. With
-    *replace* true, *fields* are shown and sent verbatim -- no fetch, no
-    merge -- after a warning naming any required field the body lacks.
+    *replace* true, *fields* are shown and sent verbatim apart from number
+    conversion -- no fetch, no merge -- after a warning naming any required
+    field the body lacks.
 
     :param resource: a namespace with ``required_fields``, ``url``,
         ``prepare_patch`` and ``update`` (any

@@ -17,6 +17,7 @@ from .base import (
     _id,
     _ids,
     _names,
+    _number,
 )
 
 
@@ -66,7 +67,8 @@ class Needs(
        ``start_date``/``start_time`` arguments and joins them into ``start``
        to match what the endpoint actually expects on the wire. For the
        same reason :meth:`to_request` never carries a fetched need's shifts
-       into a merged update.
+       into a merged update. Dicts inside ``needs.create(shifts=[...])`` are
+       sent as given.
     """
 
     path = "/needs"
@@ -148,11 +150,10 @@ class Needs(
         :meth:`~get_connected_client.resources.base.UpdateMixin.patch` if you
         mean to.
 
-        ``need_hours_description`` and ``need_external_id`` have no
-        counterpart on the read object, so they are never in the result; pass
-        them explicitly to
+        ``need_hours_description`` has no counterpart on the read object, so
+        it is never in the result; pass it explicitly to
         :meth:`~get_connected_client.resources.base.UpdateMixin.patch` to set
-        them. ``agency_id`` is required by the PUT, but a fetched need with no
+        it. ``agency_id`` is required by the PUT, but a fetched need with no
         ``agency`` object yields a body without it, so the caller must supply
         ``agency_id=`` explicitly in that case.
 
@@ -180,21 +181,28 @@ class Needs(
     # -- shifts ---------------------------------------------------------
 
     def add_shift(
-        self, id: int, *, slots: int, start_date: str, start_time: str, duration: str
+        self,
+        id: int,
+        *,
+        slots: int,
+        start_date: str,
+        start_time: str,
+        duration: int | str,
     ) -> Any:
         """Add a shift to this need.
 
         See the class docstring's note: the wire body is ``{"shifts":
         [{"start": ..., "slots": ..., "duration": ...}]}``, not the four
         flat fields of ``shiftRequestSchema``. *start_date* and *start_time*
-        are joined with a space to build ``start``.
+        are joined with a space to build ``start``. *slots* and *duration*
+        (in minutes) are sent as numbers.
         """
         body = {
             "shifts": [
                 {
                     "start": f"{start_date} {start_time}",
-                    "slots": slots,
-                    "duration": duration,
+                    "slots": _number(slots),
+                    "duration": _number(duration),
                 }
             ]
         }

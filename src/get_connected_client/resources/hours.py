@@ -330,7 +330,8 @@ class Hours(
                     body["hour_description"] = _need_description(
                         need, hour.hour_description
                     )[:_DESCRIPTION_MAX]
-            steps.append(CopyStep(source=hour, body=self._wire_body(body), kind=kind))
+            body = self._wire_body(self._drop_blank_numbers(body))
+            steps.append(CopyStep(source=hour, body=body, kind=kind))
         return CopyPlan(
             source_user=source_user,
             target_user=target_user,

@@ -388,6 +388,12 @@ def test_teams_relationship_writes(client, api, call, method, path, body):
         assert json.loads(route.calls.last.request.content) == body
 
 
+def test_teams_add_member_sends_sch_id_as_a_number(client, api):
+    route = api.post("/teams/3/member/4").respond(status_code=201)
+    Teams(client).add_member(3, 4, sch_id="99")
+    assert json.loads(route.calls.last.request.content) == {"sch_id": 99}
+
+
 def test_client_attaches_teams_namespace(client):
     assert isinstance(client.teams, Teams)
 

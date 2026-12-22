@@ -209,6 +209,12 @@ def test_plan_copy_carries_groups(client, api):
     assert step.body["group_ids"] == [9]
 
 
+def test_plan_copy_drops_a_blank_number(client, api):
+    mock_reads(api, source=[{**INDIVIDUAL, "hour_miles": ""}])
+    (step,) = client.hours.plan_copy(SOURCE, TARGET).steps
+    assert "hour_miles" not in step.body
+
+
 def test_plan_copy_ignores_number_formatting_of_hours(client, api):
     twin = {**INDIVIDUAL, "id": "50", "user": {"id": "6"}, "hour_hours": "2.00"}
     mock_reads(api, source=[INDIVIDUAL], target=[twin])

@@ -45,7 +45,8 @@ class PatchPlan:
     ``missing_required`` names the fields this endpoint's request schema marks
     required that ``body`` does not carry. A field the caller supplied as
     ``None`` counts as present, so it is not flagged even though the API may
-    reject a null. It is advisory only:
+    reject a null. ``blank_required`` names the required fields that ``body``
+    takes from the record as ``""``. Both lists are advisory only:
     :meth:`~get_connected_client.resources.base.UpdateMixin.patch` still sends
     the body and lets the API answer.
 
@@ -62,32 +63,24 @@ class PatchPlan:
     #: that ``body`` lacks. A non-empty list means the API will almost
     #: certainly answer 422.
     missing_required: list[str] = field(default_factory=list)
+    #: Required fields whose value came from the record and is ``""``. The
+    #: API may answer 422 unless the caller passes them explicitly.
+    blank_required: list[str] = field(default_factory=list)
 
 
 def _same(a: Any, b: Any) -> bool:
     """True when *a* and *b* mean the same thing on the wire.
 
-    The API sends numeric ids as strings, so a caller's ``42`` must not read
-    as a change against a stored ``"42"``, nor ``[1, 2]`` against
-    ``["1", "2"]``. Numerics compare numerically (``1.0`` equals ``"1"``);
-    booleans are excluded so ``True`` never equals ``"True"``.
+    Both sides have been through :meth:`Resource._wire_body`, so numeric
+    fields are already numbers and everything else is compared as written:
+    ``"2134"`` and ``"02134"`` differ. Lists are compared element by element,
+    and a bool never equals a number.
     """
     if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
         return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
-    if a == b:
-        return True
-    scalar = (str, int, float)
-    if (
-        isinstance(a, scalar)
-        and isinstance(b, scalar)
-        and not isinstance(a, bool)
-        and not isinstance(b, bool)
-    ):
-        try:
-            return float(a) == float(b)
-        except (TypeError, ValueError):
-            return str(a) == str(b)
-    return False
+    if isinstance(a, bool) != isinstance(b, bool):
+        return False
+    return bool(a == b)
 
 
 class _HasId(Protocol):
@@ -138,17 +131,18 @@ def _names(items: Iterable[_HasName] | None) -> list[str]:
 
 
 #: A plain decimal number. Exponents, ``nan`` and ``inf`` don't match.
-_DECIMAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]*)?")
+_DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
 
 
 def _number(value: Any) -> Any:
     """Coerce one value of a numeric field to a JSON number.
 
     A numeric string becomes an ``int``, or a ``float`` when it has a
-    fractional part. Lists are walked. Anything else is returned unchanged,
-    so the API reports a bad value instead of this client hiding it.
+    fractional part. Lists and tuples are walked, giving a list. Anything else
+    is returned unchanged, so the API reports a bad value instead of this
+    client hiding it.
     """
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_number(item) for item in value]
     if not isinstance(value, str):
         return value
@@ -156,7 +150,10 @@ def _number(value: Any) -> Any:
     if not _DECIMAL.fullmatch(text):
         return value
     whole, _, fraction = text.partition(".")
-    return float(text) if fraction.strip("0") else int(whole)
+    if fraction.strip("0"):
+        return float(text)
+    # ".0" and "-.0" have no digits before the point.
+    return int(whole) if whole.lstrip("+-") else 0
 
 
 def _wire(value: Any) -> Any:
@@ -165,16 +162,17 @@ def _wire(value: Any) -> Any:
     This is the rule for every field a resource does not name in
     :attr:`~get_connected_client.resources.base.Resource.numeric_fields`.
     Booleans and floats are left alone -- ``str(True)`` and ``str(1.0)``
-    would change what was meant -- and lists are walked.
+    would change what was meant -- and lists and tuples are walked.
 
     :param value: one value of a request body.
-    :return: *value*, with ints stringified, recursing into lists.
+    :return: *value*, with ints stringified, recursing into lists and tuples;
+        a tuple comes back as a list.
     """
     if isinstance(value, bool):
         return value
     if isinstance(value, int):
         return str(value)
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_wire(item) for item in value]
     return value
 
@@ -232,6 +230,19 @@ class Resource(Generic[M]):
             for name, value in fields.items()
         }
 
+    def _drop_blank_numbers(self, fields: dict[str, Any]) -> dict[str, Any]:
+        """Leave out numeric fields that are ``""`` in a fetched record.
+
+        The API sends ``""`` for an unset number and rejects it on a write.
+        This is only for values read from the API: a ``""`` the caller passes
+        is sent.
+        """
+        return {
+            name: value
+            for name, value in fields.items()
+            if not (name in self.numeric_fields and value == "")
+        }
+
     def __init__(self, client: GalaxyClient):
         """Bind this namespace to *client*, which performs all I/O."""
         self._client = client
@@ -275,15 +286,8 @@ class Resource(Generic[M]):
         :return: the subset of *obj* the PUT request schema accepts.
         """
         data = obj.model_dump(mode="json", exclude_none=True, by_alias=True)
-        return self._wire_body(
-            {
-                k: v
-                for k, v in data.items()
-                if k in self.request_fields
-                # The API sends "" for an unset number; its PUT rejects that.
-                and not (k in self.numeric_fields and v == "")
-            }
-        )
+        kept = {k: v for k, v in data.items() if k in self.request_fields}
+        return self._wire_body(self._drop_blank_numbers(kept))
 
     def _parse(self, payload: Any, model: type[GalaxyModel] | None = None) -> Any:
         """Validate *payload* into *model*, defaulting to ``self.model``.
@@ -492,6 +496,9 @@ class UpdateMixin(Resource[M]):
             body=body,
             changes=changes,
             missing_required=sorted(self.required_fields - body.keys()),
+            blank_required=sorted(
+                k for k, v in required.items() if v == "" and k not in supplied
+            ),
         )
 
     def patch(self, id: int, **fields: Any) -> M | dict[str, Any] | None:

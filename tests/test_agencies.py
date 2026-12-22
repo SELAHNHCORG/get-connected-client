@@ -348,6 +348,18 @@ def test_cli_update_merges_data(api, cli_env):
     }
 
 
+def test_cli_update_sends_a_leading_zero_change(api, cli_env):
+    row = {**AGENCY_ROW, "agency_postal": "2134"}
+    api.get("/agencies/9").respond(json={"data": row})
+    route = api.put("/agencies/9").respond(json={"data": row})
+    result = runner.invoke(
+        app,
+        ["--yes", "agencies", "update", "9", "--data", '{"agency_postal":"02134"}'],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(route.calls.last.request.content)["agency_postal"] == "02134"
+
+
 def test_cli_delete_declined_makes_no_request(api, cli_env):
     result = runner.invoke(app, ["agencies", "delete", "9"], input="n\n")
     assert result.exit_code != 0

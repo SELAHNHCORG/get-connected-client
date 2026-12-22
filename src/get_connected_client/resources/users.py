@@ -29,6 +29,7 @@ from .base import (
     ListMixin,
     Resource,
     UpdateMixin,
+    _number,
 )
 
 
@@ -309,8 +310,15 @@ class Users(
 
         :param answers: the spec's ``answers`` array -- objects of
             ``{"question_id": ..., "answer": [...]}``. It is wrapped in the
-            required ``{"answers": ...}`` envelope for you.
+            required ``{"answers": ...}`` envelope for you, and each
+            ``question_id`` is sent as a number.
         """
+        answers = [
+            {**item, "question_id": _number(item["question_id"])}
+            if isinstance(item, dict) and "question_id" in item
+            else item
+            for item in answers
+        ]
         return self._client.request(
             "POST", self._url(id, "registrationQuestions"), json={"answers": answers}
         )

@@ -15,6 +15,7 @@ from typing import Any
 import typer
 
 from ..client import MAX_PER_PAGE
+from ..resources.base import _number
 from ._confirm import confirm_write
 from ._output import output, output_one, output_result
 from ._state import _merge_fields, get_state, handle_errors
@@ -216,7 +217,7 @@ def add_shift(
             {
                 "start": f"{start_date} {start_time}",
                 "slots": slots,
-                "duration": duration,
+                "duration": _number(duration),
             }
         ]
     }

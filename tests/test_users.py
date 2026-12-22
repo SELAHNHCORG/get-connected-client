@@ -352,9 +352,12 @@ def test_optout_bodies(client, api):
 
 def test_set_registration_answers_body(client, api):
     route = api.post("/users/5/registrationQuestions").respond(status_code=201)
-    answers = [{"question_id": "431255", "answer": ["First answer"]}]
+    answers = [{"question_id": "431255", "answer": ["1"], "other": "2"}]
     Users(client).set_registration_answers(5, answers)
-    assert json.loads(route.calls.last.request.content) == {"answers": answers}
+    assert json.loads(route.calls.last.request.content) == {
+        "answers": [{"question_id": 431255, "answer": ["1"], "other": "2"}]
+    }
+    assert answers[0]["question_id"] == "431255"  # the caller's dict is kept
 
 
 def test_client_attaches_namespace(client):
@@ -595,6 +598,26 @@ def test_cli_update_warns_about_missing_required(api, cli_env):
     assert route.called
 
 
+def test_cli_update_warns_about_blank_required(api, cli_env):
+    row = {
+        "id": "5",
+        "user_fname": "",
+        "user_lname": "Lovelace",
+        "user_email": "ada@example.com",
+        "user_status": "active",
+    }
+    api.get("/users/5").respond(json={"data": row})
+    route = api.put("/users/5").respond(json={"data": row})
+    result = runner.invoke(
+        app, ["--yes", "users", "update", "5", "--data", '{"user_notes":"hi"}']
+    )
+    assert result.exit_code == 0, result.output
+    stderr = " ".join(result.stderr.split())
+    assert "blank" in stderr and "user_fname" in stderr and "422" in stderr
+    assert "user_lname" not in stderr
+    assert json.loads(route.calls.last.request.content)["user_fname"] == ""
+
+
 def test_cli_update_missing_required_warning_keeps_stdout_parseable(api, cli_env):
     """The warning goes to stderr only: ``--format json`` stdout stays JSON."""
     row = {k: v for k, v in USER_ROW.items() if k != "user_status"}
@@ -807,7 +830,9 @@ def test_cli_set_registration_answers(api, cli_env):
         app, ["--yes", "users", "set-registration-answers", "5", "--data", body]
     )
     assert result.exit_code == 0, result.output
-    assert json.loads(route.calls.last.request.content) == json.loads(body)
+    assert json.loads(route.calls.last.request.content) == {
+        "answers": [{"question_id": 1, "answer": ["blue"]}]
+    }
 
 
 def test_cli_set_registration_answers_requires_answers(api, cli_env):

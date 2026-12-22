@@ -311,8 +311,17 @@ def test_add_shift_body(client, api):
         42, slots=10, start_date="2024-02-28", start_time="12:00:00", duration="120"
     )
     assert json.loads(route.calls.last.request.content) == {
-        "shifts": [{"start": "2024-02-28 12:00:00", "slots": 10, "duration": "120"}]
+        "shifts": [{"start": "2024-02-28 12:00:00", "slots": 10, "duration": 120}]
     }
+
+
+def test_add_shift_sends_numbers(client, api):
+    route = api.post("/needs/42/shifts").respond(status_code=201)
+    Needs(client).add_shift(
+        42, slots="10", start_date="2024-02-28", start_time="12:00", duration=90
+    )
+    (shift,) = json.loads(route.calls.last.request.content)["shifts"]
+    assert (shift["slots"], shift["duration"]) == (10, 90)
 
 
 def test_sublist_404_is_empty(client, api):
@@ -572,7 +581,7 @@ def test_cli_add_shift_sends(api, cli_env):
     )
     assert result.exit_code == 0, result.output
     assert json.loads(route.calls.last.request.content) == {
-        "shifts": [{"start": "2024-02-28 12:00:00", "slots": 10, "duration": "120"}]
+        "shifts": [{"start": "2024-02-28 12:00:00", "slots": 10, "duration": 120}]
     }
 
 
@@ -608,6 +617,7 @@ def test_cli_add_shift_prompt_shows_the_wire_body(api, cli_env):
     assert "POST /needs/42/shifts" in output
     assert '"shifts"' in output
     assert '"start": "2024-02-28 12:00:00"' in output
+    assert '"duration": 120' in output
     assert "start_date" not in output
 
 

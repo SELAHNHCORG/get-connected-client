@@ -496,8 +496,7 @@ def set_registration_answers(
         ...,
         "--data",
         help=(
-            'JSON body, e.g. \'{"answers": [{"question_id": "1", '
-            '"answer": ["blue"]}]}\'.'
+            'JSON body, e.g. \'{"answers": [{"question_id": 1, "answer": ["blue"]}]}\'.'
         ),
     ),
 ) -> None:

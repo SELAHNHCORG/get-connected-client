@@ -149,31 +149,45 @@ def test_prepare_patch_unchanged_value_is_not_a_change(client, api):
     assert plan.body == {"name": "same"}
 
 
-def test_prepare_patch_int_and_numeric_string_are_same(client, api):
-    """Ids come back as strings; a caller's int must not read as a change."""
-    api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "42"}})
-    plan = RequestWidgets(client).prepare_patch(5, name=42)
-    assert plan.changes == []
+@pytest.mark.parametrize(
+    ("field", "stored", "supplied"),
+    [
+        ("count", "3.00", 3),
+        ("count", "42", 42),
+        ("count", "3", 3.0),
+        ("ids", ["1", "2"], [1, 2]),
+        ("name", "42", 42),
+        ("tags", ["1", "2"], [1, 2]),
+        ("tags", ["1", "2"], ("1", "2")),
+    ],
+)
+def test_prepare_patch_same_wire_value_is_not_a_change(
+    client, api, field, stored, supplied
+):
+    api.get("/rwidgets/5").respond(json={"data": {"id": 5, field: stored}})
+    widgets = NumericWidgets(client)
+    assert widgets.prepare_patch(5, **{field: supplied}).changes == []
 
 
-def test_prepare_patch_float_and_numeric_string_are_same(client, api):
-    api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "1"}})
-    plan = RequestWidgets(client).prepare_patch(5, name=1.0)
-    assert plan.changes == []
-
-
-def test_prepare_patch_bool_and_string_true_is_a_change(client, api):
-    """Booleans must not fall into the numeric/string equivalence."""
-    api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "True"}})
-    plan = RequestWidgets(client).prepare_patch(5, name=True)
-    assert plan.changes == [Change(field="name", old="True", new=True)]
-
-
-def test_prepare_patch_list_of_numeric_strings_is_not_a_change(client, api):
-    """A list of ids as strings must match the same ids supplied as ints."""
-    api.get("/rwidgets/5").respond(json={"data": {"id": 5, "tags": ["1", "2"]}})
-    plan = RequestWidgets(client).prepare_patch(5, tags=[1, 2])
-    assert plan.changes == []
+@pytest.mark.parametrize(
+    ("field", "stored", "supplied"),
+    [
+        ("name", "2134", "02134"),
+        ("name", "1", "1.0"),
+        ("tags", ["2134"], ["02134"]),
+        ("name", "True", True),
+        ("count", "1", True),
+        ("count", "0", False),
+        ("ids", ["1"], [True]),
+    ],
+)
+def test_prepare_patch_different_wire_value_is_a_change(
+    client, api, field, stored, supplied
+):
+    api.get("/rwidgets/5").respond(json={"data": {"id": 5, field: stored}})
+    widgets = NumericWidgets(client)
+    (change,) = widgets.prepare_patch(5, **{field: supplied}).changes
+    assert change.field == field
 
 
 def test_prepare_patch_list_with_different_values_is_a_change(client, api):
@@ -217,7 +231,7 @@ def test_patch_plan_exported():
 
 
 class NumericWidgets(RequestWidgets):
-    request_fields = frozenset({"name", "count", "ids"})
+    request_fields = frozenset({"name", "count", "ids", "tags"})
     numeric_fields = frozenset({"count", "ids"})
 
 
@@ -238,6 +252,12 @@ def test_id_helpers():
         ("3.00", 3),
         ("2.5", 2.5),
         (" 4 ", 4),
+        (".5", 0.5),
+        ("-.5", -0.5),
+        (".0", 0),
+        ("-.0", 0),
+        (".", "."),
+        (("1", 2), [1, 2]),
         ("-1", -1),
         (["1", 2], [1, 2]),
         (7, 7),
@@ -313,6 +333,7 @@ def test_wire_stringifies_ints_and_walks_lists():
     assert _wire(1.5) == 1.5
     assert _wire("x") == "x"
     assert _wire([1, "2", [3], True]) == ["1", "2", ["3"], True]
+    assert _wire((1, "2", (3,))) == ["1", "2", ["3"]]
 
 
 def test_numeric_fields_are_sent_as_numbers_by_every_write(client, api):
@@ -333,3 +354,35 @@ def test_numeric_fields_are_sent_as_numbers_by_every_write(client, api):
 def test_to_request_drops_a_blank_number(client):
     row = Tag.model_validate({"id": 1, "name": "", "count": ""})
     assert NumericWidgets(client).to_request(row) == {"name": ""}
+
+
+class BlankWidgets(RequestWidgets):
+    request_fields = frozenset({"name", "code"})
+    required_fields = frozenset({"name", "code"})
+
+
+def test_prepare_patch_reports_blank_required_from_the_record(client, api):
+    api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "", "code": ""}})
+    plan = BlankWidgets(client).prepare_patch(5, colour="red")
+    assert plan.blank_required == ["code", "name"]
+    assert plan.body == {"name": "", "code": "", "colour": "red"}
+    assert plan.missing_required == []
+
+
+def test_prepare_patch_supplied_blank_is_not_reported(client, api):
+    api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "", "code": "a"}})
+    plan = BlankWidgets(client).prepare_patch(5, name="")
+    assert plan.blank_required == []
+
+
+def test_explicit_blank_number_is_still_sent(client, api):
+    post = api.post("/rwidgets").respond(json={})
+    put = api.put("/rwidgets/5").respond(json={})
+    api.get("/rwidgets/5").respond(json={"data": {"id": 5, "count": "2"}})
+    widgets = NumericWidgets(client)
+    widgets.create(count="")
+    assert json.loads(post.calls.last.request.content) == {"count": ""}
+    widgets.update(5, count="")
+    assert json.loads(put.calls.last.request.content) == {"count": ""}
+    widgets.patch(5, count="")
+    assert json.loads(put.calls.last.request.content) == {"count": ""}

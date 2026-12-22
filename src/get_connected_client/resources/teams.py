@@ -50,7 +50,9 @@ class Teams(
         body: dict[str, Any] = {}
         if sch_id is not None:
             body["sch_id"] = sch_id
-        return self._client.request("POST", self._url(id, "member", member), json=body)
+        return self._client.request(
+            "POST", self._url(id, "member", member), json=self._wire_body(body)
+        )
 
     def remove_member(self, id: int, member: int) -> Any:
         """Detach *member* (a user id) from this team."""

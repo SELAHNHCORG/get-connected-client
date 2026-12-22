@@ -32,19 +32,19 @@ from get_connected_client.resources.base import UpdateMixin
 
 SPEC = Path(__file__).resolve().parents[1] / "doc" / "api.yml"
 
-#: (resource, name of its PUT schema)
-PAIRS = [
-    (users.Users, "userRequestSchema"),
-    (needs.Needs, "needRequestSchema"),
-    (events.Events, "eventRequestSchema"),
-    (groups.Groups, "groupRequestSchema"),
-    (hours.Hours, "hourUpdateRequestSchema"),
-    (responses.Responses, "updateResponseRequest"),
-    (agencies.Agencies, "agencyRequestSchema"),
-    (qualifications.Qualifications, "qualificationRequestSchema"),
-    (benchmarks.Benchmarks, "benchmarkRequestSchema"),
+#: Every resource with a ``PUT {path}/{id}``.
+UPDATABLE = [
+    users.Users,
+    needs.Needs,
+    events.Events,
+    groups.Groups,
+    hours.Hours,
+    responses.Responses,
+    agencies.Agencies,
+    qualifications.Qualifications,
+    benchmarks.Benchmarks,
 ]
-PAIR_IDS = [c.__name__ for c, _ in PAIRS]
+IDS = [c.__name__ for c in UPDATABLE]
 
 #: Resources whose POST takes a different schema from their PUT.
 CREATE_SCHEMAS = {
@@ -55,25 +55,37 @@ CREATE_SCHEMAS = {
 
 
 @pytest.fixture(scope="module")
-def schemas():
+def spec():
     with SPEC.open(encoding="utf-8") as fh:
-        spec = yaml.safe_load(fh)
-    # PUT /responses/{id} declares its schema inline.
-    inline = spec["paths"]["/responses/{id}"]["put"]["requestBody"]["content"]
-    return {
-        **spec["components"]["schemas"],
-        "updateResponseRequest": inline["application/json"]["schema"],
-    }
+        return yaml.safe_load(fh)
 
 
-@pytest.mark.parametrize(("cls", "schema"), PAIRS, ids=PAIR_IDS)
-def test_request_fields_match_spec(schemas, cls, schema):
-    assert cls.request_fields == frozenset(schemas[schema]["properties"])
+def _resolve(spec, node):
+    """Follow *node*'s ``$ref``, if it is one."""
+    while "$ref" in node:
+        target = spec
+        for part in node["$ref"].removeprefix("#/").split("/"):
+            target = target[part]
+        node = target
+    return node
 
 
-@pytest.mark.parametrize(("cls", "schema"), PAIRS, ids=PAIR_IDS)
-def test_required_fields_match_spec(schemas, cls, schema):
-    assert cls.required_fields == frozenset(schemas[schema].get("required", ()))
+def _put_schema(spec, cls):
+    """The schema ``PUT {path}/{id}`` takes, as the path declares it."""
+    operation = spec["paths"][f"{cls.path}/{{id}}"]["put"]
+    body = _resolve(spec, operation["requestBody"])
+    return _resolve(spec, body["content"]["application/json"]["schema"])
+
+
+@pytest.mark.parametrize("cls", UPDATABLE, ids=IDS)
+def test_request_fields_match_spec(spec, cls):
+    assert cls.request_fields == frozenset(_put_schema(spec, cls)["properties"])
+
+
+@pytest.mark.parametrize("cls", UPDATABLE, ids=IDS)
+def test_required_fields_match_spec(spec, cls):
+    required = _put_schema(spec, cls).get("required", ())
+    assert cls.required_fields == frozenset(required)
 
 
 def _is_numeric(prop):
@@ -83,24 +95,24 @@ def _is_numeric(prop):
     return kind in ("integer", "number")
 
 
-@pytest.mark.parametrize(
-    ("cls", "schema"), [*PAIRS, (teams.Teams, None)], ids=[*PAIR_IDS, "Teams"]
-)
-def test_numeric_fields_match_spec(schemas, cls, schema):
+@pytest.mark.parametrize("cls", [*UPDATABLE, teams.Teams], ids=[*IDS, "Teams"])
+def test_numeric_fields_match_spec(spec, cls):
     """``Resource`` sends these as JSON numbers; everything else as declared."""
-    names = [n for n in (schema, CREATE_SCHEMAS.get(cls)) if n]
+    schemas = [_put_schema(spec, cls)] if cls in UPDATABLE else []
+    if cls in CREATE_SCHEMAS:
+        schemas.append(spec["components"]["schemas"][CREATE_SCHEMAS[cls]])
     expected = {
         field
-        for name in names
-        for field, prop in schemas[name]["properties"].items()
+        for schema in schemas
+        for field, prop in schema["properties"].items()
         if _is_numeric(prop)
     }
     assert cls.numeric_fields == expected
 
 
 def test_every_updatable_resource_is_covered():
-    """A new UpdateMixin subclass must be added to PAIRS (and get an allowlist)."""
-    covered = {cls for cls, _ in PAIRS}
+    """A new UpdateMixin subclass must be added to UPDATABLE."""
+    covered = set(UPDATABLE)
     found = set()
     for info in pkgutil.iter_modules(resources.__path__):
         module = importlib.import_module(f"{resources.__name__}.{info.name}")
