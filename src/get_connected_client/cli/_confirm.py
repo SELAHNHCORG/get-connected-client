@@ -67,7 +67,7 @@ def confirm_patch(state: Any, description: str, plan: PatchPlan) -> None:
     (see
     :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`).
     The table lists the changed fields alone, current value beside new, and
-    the prompt says the required fields go with them.
+    the prompt says when required fields go with them.
 
     Values are folded across as many lines as they take, never truncated:
     for the same reason :mod:`~get_connected_client.cli._output` never
@@ -79,10 +79,10 @@ def confirm_patch(state: Any, description: str, plan: PatchPlan) -> None:
     warn_missing_required(plan)
     if state.assume_yes:
         return
-    console.print(
-        f"[bold red]About to write to the API:[/] {description} "
-        "(with the record's required fields)"
-    )
+    # Not every endpoint requires fields, and the caller may have named them all.
+    unlisted = plan.body.keys() - {change.field for change in plan.changes}
+    suffix = " (with the record's required fields)" if unlisted else ""
+    console.print(f"[bold red]About to write to the API:[/] {description}{suffix}")
     table = Table(show_header=True, header_style="bold", box=None, pad_edge=False)
     table.add_column("field", overflow="fold")
     table.add_column("current", overflow="fold")

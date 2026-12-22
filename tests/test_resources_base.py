@@ -184,7 +184,7 @@ def test_prepare_patch_list_with_different_values_is_a_change(client, api):
 
 
 def test_prepare_patch_requires_request_fields(client, api):
-    """A resource with no allowlist has no base for prepare_patch to merge over."""
+    """A resource with no allowlist has no record fields for prepare_patch to use."""
     with pytest.raises(NotImplementedError):
         Widgets(client).prepare_patch(5, name="x")
     assert not api.calls

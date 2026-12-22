@@ -560,6 +560,25 @@ def test_cli_update_prompt_shows_only_changes(api, cli_env):
     assert route.called
 
 
+def test_cli_update_prompt_without_required_fields_to_add(api, cli_env):
+    """Every required field is itself a change, so the prompt claims no extras."""
+    api.get("/users/5").respond(json={"data": USER_ROW})
+    route = api.put("/users/5").respond(json={})
+    changes = {
+        "user_fname": "Grace",
+        "user_lname": "Hopper",
+        "user_email": "grace@example.com",
+        "user_status": "inactive",
+    }
+    result = runner.invoke(
+        app, ["users", "update", "5", "--data", json.dumps(changes)], input="y\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert "PUT /users/5" in result.output
+    assert "required fields" not in result.output
+    assert json.loads(route.calls.last.request.content) == changes
+
+
 def test_cli_update_warns_about_missing_required(api, cli_env):
     """A fetched row lacking a required field: warn, but still offer the write."""
     row = {k: v for k, v in USER_ROW.items() if k != "user_status"}

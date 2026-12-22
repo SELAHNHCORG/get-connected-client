@@ -64,10 +64,9 @@ def run_update(
 
     With *replace* false (the default) the record is fetched, *fields* are
     sent with its required fields and only the changed fields are shown for
-    confirmation;
-    when nothing would change, nothing is written. With *replace* true,
-    *fields* are shown and sent verbatim -- no fetch, no merge -- after a
-    warning naming any required field the body lacks.
+    confirmation; when nothing would change, nothing is written. With
+    *replace* true, *fields* are shown and sent verbatim -- no fetch, no
+    merge -- after a warning naming any required field the body lacks.
 
     :param resource: a namespace with ``required_fields``, ``url``,
         ``prepare_patch`` and ``update`` (any
@@ -85,8 +84,8 @@ def run_update(
         return
     target = f"PUT {resource.url(id)}"
     if replace:
-        # No fetch means no record to fill required fields from, but the operator can still
-        # be told which required fields this body is missing before it goes.
+        # No fetch means no record to fill required fields from, but the
+        # operator can still be told which ones this body lacks before it goes.
         warn_missing_required(
             PatchPlan(
                 current={},

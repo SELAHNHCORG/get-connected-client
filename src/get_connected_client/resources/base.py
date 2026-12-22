@@ -219,9 +219,9 @@ class Resource(Generic[M]):
     request_fields: ClassVar[frozenset[str]] = frozenset()
 
     #: Property names this endpoint's PUT request schema marks ``required``.
-    #: Informational only: ``prepare_patch`` reports which are missing from
-    #: the body it built, but never refuses to send it -- the API is the
-    #: authority, and ``doc/api.yml`` is known to be imperfect.
+    #: ``prepare_patch`` copies these from the fetched record into every body
+    #: and reports any it could not fill, but never refuses to send -- the API
+    #: is the authority, and ``doc/api.yml`` is known to be imperfect.
     #: ``tests/test_request_fields.py`` asserts each set matches the spec.
     required_fields: ClassVar[frozenset[str]] = frozenset()
 
