@@ -14,8 +14,8 @@ from .base import (
     ListMixin,
     Resource,
     UpdateMixin,
-    _id_str,
-    _id_strs,
+    _id,
+    _ids,
     _names,
 )
 
@@ -76,13 +76,12 @@ class Needs(
             "accessible",
             "agency_id",
             "attributes",
-            "event_id",
             "family_friendly",
-            "groups",
-            "initiative_id",
             "interests",
             "need_address",
             "need_address2",
+            "need_age_max",
+            "need_age_min",
             "need_allow_groups",
             "need_body",
             "need_city",
@@ -91,11 +90,10 @@ class Needs(
             "need_date",
             "need_date_close",
             "need_date_type",
+            "need_external_id",
             "need_hours",
             "need_hours_description",
             "need_impact_area",
-            "need_latitude",
-            "need_longitude",
             "need_postal",
             "need_public",
             "need_response_notify",
@@ -124,14 +122,23 @@ class Needs(
         }
     )
 
+    numeric_fields = frozenset(
+        {
+            "agency_id",
+            "interests",
+            "need_age_max",
+            "need_age_min",
+            "need_hours",
+            "need_impact_area",
+        }
+    )
+
     def to_request(self, obj: Need) -> dict[str, Any]:
         """Flatten a fetched need into the shape ``PUT /needs/{id}`` wants.
 
-        The read object nests what the request schema takes flat:
-        ``agency``/``initiative`` objects become ``agency_id``/
-        ``initiative_id``, ``tags`` and ``attributes`` objects become their
-        names, ``groups`` and ``interests`` objects become their ids. All ids are
-        sent as strings.
+        The read object nests what the request schema takes flat: the
+        ``agency`` object becomes ``agency_id``, ``tags`` and ``attributes``
+        objects become their names and ``interests`` objects their ids.
 
         ``shifts`` is deliberately **left out**: the read shape
         (``shiftObject``) does not match ``shiftRequestSchema``, and resending
@@ -141,29 +148,25 @@ class Needs(
         :meth:`~get_connected_client.resources.base.UpdateMixin.patch` if you
         mean to.
 
-        ``needRequestSchema`` also has write-only fields with no counterpart on
-        the read object -- ``need_hours_description`` and ``event_id`` -- so a
-        merged update always sends them absent; pass either of these explicitly
-        to :meth:`~get_connected_client.resources.base.UpdateMixin.patch` if you
-        rely on them. ``agency_id`` is required by the PUT, but a fetched need
-        with no ``agency`` object yields a body without it, so the caller must
-        supply ``agency_id=`` explicitly in that case too.
+        ``need_hours_description`` and ``need_external_id`` have no
+        counterpart on the read object, so they are never in the result; pass
+        them explicitly to
+        :meth:`~get_connected_client.resources.base.UpdateMixin.patch` to set
+        them. ``agency_id`` is required by the PUT, but a fetched need with no
+        ``agency`` object yields a body without it, so the caller must supply
+        ``agency_id=`` explicitly in that case.
 
         :param obj: the fetched need.
         :return: the request body.
         """
         body = super().to_request(obj)
         body.pop("shifts", None)
-        if (agency_id := _id_str(obj.agency)) is not None:
+        if (agency_id := _id(obj.agency)) is not None:
             body["agency_id"] = agency_id
-        if (initiative_id := _id_str(obj.initiative)) is not None:
-            body["initiative_id"] = initiative_id
         if obj.tags is not None:
             body["tags"] = _names(obj.tags)
-        if obj.groups is not None:
-            body["groups"] = _id_strs(obj.groups)
         if obj.interests is not None:
-            body["interests"] = _id_strs(obj.interests)
+            body["interests"] = _ids(obj.interests)
         if obj.attributes is not None:
             body["attributes"] = _names(obj.attributes)
         return body

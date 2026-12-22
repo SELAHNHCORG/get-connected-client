@@ -1,10 +1,10 @@
-"""The ``/events`` namespace: plain CRUD, no sub-resources."""
+"""The ``/events`` namespace: CRUD plus the RSVP list."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from ..models.events import Event
+from ..models.events import Event, EventRsvp
 from .base import (
     CreateMixin,
     DeleteMixin,
@@ -26,25 +26,20 @@ class Events(
 ):
     """Agency events.
 
-    This namespace covers every ``/events`` endpoint in ``doc/api.yml`` -- 2 of
-    2 paths, 5 of 5 operations, full coverage. There are no sub-resources: just
-    CRUD on the collection and the row --
-    :meth:`~get_connected_client.resources.base.ListMixin.list`,
-    :meth:`~get_connected_client.resources.base.GetMixin.get`,
-    :meth:`~get_connected_client.resources.base.CreateMixin.create`,
-    :meth:`~get_connected_client.resources.base.UpdateMixin.update`,
-    :meth:`~get_connected_client.resources.base.DeleteMixin.delete`, inherited
-    from the mixins.
+    This namespace covers every ``/events`` endpoint in ``doc/api.yml`` -- 3 of
+    3 paths, 6 of 6 operations, full coverage. They group as:
 
-    .. note::
-       Unlike most other list endpoints, ``/events`` does *not* accept
-       ``show_inactive`` -- the spec's ``listEvents`` operation only takes
-       ``per_page``, ``since_id``, ``since_created`` and ``since_updated``.
-       :meth:`~get_connected_client.resources.base.ListMixin.list` still
-       inherits the parameter from
-       :class:`~get_connected_client.resources.base.ListMixin`, but passing it
-       has no effect on the server; the CLI does not expose it for this
-       resource.
+    * **CRUD** on the collection and the row --
+      :meth:`~get_connected_client.resources.base.ListMixin.list`,
+      :meth:`~get_connected_client.resources.base.GetMixin.get`,
+      :meth:`~get_connected_client.resources.base.CreateMixin.create`,
+      :meth:`~get_connected_client.resources.base.UpdateMixin.update`,
+      :meth:`~get_connected_client.resources.base.DeleteMixin.delete`,
+      inherited from the mixins.
+    * **Read-only** sub-resource -- :meth:`rsvps`.
+
+    :meth:`~get_connected_client.resources.base.ListMixin.list` accepts
+    ``show_inactive`` in addition to the standard paging filters.
     """
 
     path = "/events"
@@ -70,8 +65,10 @@ class Events(
             "event_postal",
             "event_rsvp",
             "event_state",
-            "event_tags",
+            "event_status",
+            "event_time_zone",
             "event_title",
+            "tags",
         }
     )
 
@@ -79,28 +76,39 @@ class Events(
         {
             "event_area",
             "event_area_id",
+            "event_date_end",
             "event_date_start",
+            "event_description",
             "event_title",
+        }
+    )
+
+    numeric_fields = frozenset(
+        {
+            "event_area_id",
+            "event_capacity",
         }
     )
 
     def to_request(self, obj: Event) -> dict[str, Any]:
         """Flatten a fetched event into the shape ``PUT /events/{id}`` wants.
 
-        The read object's ``tags`` (objects) become the request schema's
-        ``event_tags`` (names; an empty name is not a tag). The spec warns
-        that submitted tags replace the event's existing tags, which is
-        exactly why they must be carried over here.
+        The read object's ``tags`` are objects; the request schema takes their
+        names (an empty name is not a tag). The event's tags are replaced only
+        when ``tags`` is sent, so
+        :meth:`~get_connected_client.resources.base.UpdateMixin.patch` leaves
+        them alone unless it is supplied.
 
-        Four request fields have no counterpart on the read object, so a merged
-        update always sends them absent: ``event_capacity``, ``event_contact``,
-        ``event_country`` and ``event_phone``. Pass them explicitly to
+        Four request fields have no counterpart on the read object, so they
+        are never in the result: ``event_capacity``, ``event_contact``,
+        ``event_phone`` and ``event_time_zone``. Pass them explicitly to
         :meth:`~get_connected_client.resources.base.UpdateMixin.patch` to set
-        or preserve them.
+        them.
 
-        ``event_area`` and ``event_area_id`` are required by the PUT and come
-        from the read object; a fetched event missing either yields a body
-        without it, so supply it explicitly to
+        The required fields (``event_area``, ``event_area_id``,
+        ``event_date_start``, ``event_date_end``, ``event_description`` and
+        ``event_title``) come from the read object; a fetched event missing
+        one yields a body without it, so supply it explicitly to
         :meth:`~get_connected_client.resources.base.UpdateMixin.patch` in that
         case.
 
@@ -109,5 +117,11 @@ class Events(
         """
         body = super().to_request(obj)
         if obj.tags is not None:
-            body["event_tags"] = _names(obj.tags)
+            body["tags"] = _names(obj.tags)
         return body
+
+    # -- RSVPs ------------------------------------------------------------
+
+    def rsvps(self, id: int) -> list[EventRsvp]:
+        """Everyone invited to this event, with their answer. Read-only."""
+        return self._get_list(self._url(id, "rsvp"), EventRsvp)

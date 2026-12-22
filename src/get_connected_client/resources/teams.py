@@ -36,6 +36,7 @@ class Teams(
 
     path = "/teams"
     model = Team
+    numeric_fields = frozenset({"need_id", "sch_id", "user_id"})
 
     # -- members ------------------------------------------------------
 

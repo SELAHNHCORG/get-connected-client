@@ -113,6 +113,7 @@ def test_to_request_drops_contacts_and_read_only(client):
         "agency_city": "Springfield",
         "agency_state": "IL",
         "agency_status": "active",
+        "agency_hours": "9-5",
     }
 
 

@@ -97,24 +97,24 @@ def test_plan_copy_classifies_each_hour(client, api):
     ]
     individual, linked, standalone = (s.body for s in plan.steps)
     assert individual == {
-        "hour_hours": "2",
+        "hour_hours": 2,
         "hour_location": "Shelter",
         "hour_start": "2024-01-01 09:00:00",
         "hour_status": "approved",
-        "user_id": "6",
+        "user_id": 6,
     }
     assert linked == {
-        "hour_hours": "3",
+        "hour_hours": 3,
         "hour_start": "2024-02-01 09:00:00",
         "hour_status": "approved",
-        "user_id": "6",
-        "response_id": "900",
+        "user_id": 6,
+        "response_id": 900,
     }
     assert standalone == {
-        "hour_hours": "4",
+        "hour_hours": 4,
         "hour_start": "2024-03-01 09:00:00",
         "hour_status": "pending",
-        "user_id": "6",
+        "user_id": 6,
         "hour_description": "Need: Coat Drive - sorting",
     }
 
@@ -206,7 +206,7 @@ def test_plan_copy_carries_groups(client, api):
     grouped = {**INDIVIDUAL, "groups": [{"id": "9", "group_title": "Rotary"}]}
     mock_reads(api, source=[grouped])
     (step,) = client.hours.plan_copy(SOURCE, TARGET).steps
-    assert step.body["group_ids"] == ["9"]
+    assert step.body["group_ids"] == [9]
 
 
 def test_plan_copy_ignores_number_formatting_of_hours(client, api):
@@ -418,7 +418,7 @@ def test_cli_copy_dry_run_makes_no_writes(api, cli_env):
     plan = json.loads(result.stdout)
     assert plan["source_user"] == 5 and plan["target_user"] == 6
     assert [s["kind"] for s in plan["steps"]] == ["individual", "linked", "standalone"]
-    assert plan["steps"][1]["body"]["response_id"] == "900"
+    assert plan["steps"][1]["body"]["response_id"] == 900
     assert plan["already_present"] == []
     assert plan["results"] is None
 

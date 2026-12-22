@@ -122,6 +122,8 @@ def test_to_request_flattens_nested_objects(client):
             "initiative": {"id": "8", "init_title": "Spring"},
             "tags": [{"id": "1", "name": "Outdoors"}, {"id": "2", "name": None}],
             "groups": [{"id": "7", "group_title": "Rotary"}],
+            "interests": [{"id": "4", "name": "Trees"}],
+            "attributes": [{"id": "1", "name": "indoor"}],
             "shifts": [{"id": "99", "start": "2024-03-01 08:00:00", "slots": 5}],
             "background_check_required": "No",
             "created_at": "2024-01-01 00:00:00",
@@ -131,10 +133,10 @@ def test_to_request_flattens_nested_objects(client):
     assert body == {
         "need_title": "Park Cleanup",
         "need_status": "active",
-        "agency_id": "3",
-        "initiative_id": "8",
+        "agency_id": 3,
         "tags": ["Outdoors"],
-        "groups": ["7"],
+        "interests": [4],
+        "attributes": ["indoor"],
     }
 
 
@@ -147,7 +149,7 @@ def test_to_request_flattens_interests_and_attributes(client):
         }
     )
     assert Needs(client).to_request(need) == {
-        "interests": ["4"],
+        "interests": [4],
         "attributes": ["Remote"],
     }
 
@@ -179,7 +181,7 @@ def test_patch_sends_flattened_body(client, api):
         "need_title": "Park Cleanup",
         "need_status": "active",
         "need_body": "Bring gloves",
-        "agency_id": "3",
+        "agency_id": 3,
     }
 
 
@@ -508,7 +510,7 @@ def test_cli_update_translates_nested_need(api, cli_env):
         "need_title": "Park Cleanup",
         "need_status": "active",
         "need_body": "Bring gloves",
-        "agency_id": "3",
+        "agency_id": 3,
     }
 
 

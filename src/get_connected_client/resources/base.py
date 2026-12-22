@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar
@@ -110,36 +111,17 @@ class _HasName(Protocol):
     name: str | None
 
 
-def _id_str(obj: _HasId | None) -> str | None:
-    """The id of a nested read object, as the wire wants it.
+def _id(obj: _HasId | None) -> int | None:
+    """The id of a nested read object, or ``None`` when there is none.
 
-    The API's request schemas type every id as ``type: string,
-    format: number``, so a translated body sends ``"42"``, never ``42``.
-
-    :param obj: a nested read object, or ``None`` when ``GET`` omitted it.
-    :return: the id as a string, or ``None`` when there is no object or the
-        object carries no id -- in both cases the caller leaves the derived
-        key out of the body entirely.
+    On ``None`` the caller leaves the derived key out of the body.
     """
-    if obj is None or obj.id is None:
-        return None
-    return str(obj.id)
+    return None if obj is None else obj.id
 
 
-def _id_strs(items: Iterable[_HasId] | None) -> list[str]:
-    """The ids of a nested read list, as the wire wants them.
-
-    Items with no id are skipped; ``0`` is a valid id and is kept, so the
-    filter is ``is not None``, not truthiness.
-
-    :param items: the nested read list, or ``None``.
-    :return: the ids as strings. An empty list in, or ``None`` in, both give
-        an empty list out -- callers that must distinguish "no groups" from
-        "key absent" guard on the attribute themselves.
-    """
-    if items is None:
-        return []
-    return [str(item.id) for item in items if item.id is not None]
+def _ids(items: Iterable[_HasId] | None) -> list[int]:
+    """The ids of a nested read list; items with no id are skipped."""
+    return [item.id for item in items or () if item.id is not None]
 
 
 def _names(items: Iterable[_HasName] | None) -> list[str]:
@@ -155,25 +137,37 @@ def _names(items: Iterable[_HasName] | None) -> list[str]:
     return [item.name for item in items if item.name]
 
 
+#: A plain decimal number. Exponents, ``nan`` and ``inf`` don't match.
+_DECIMAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]*)?")
+
+
+def _number(value: Any) -> Any:
+    """Coerce one value of a numeric field to a JSON number.
+
+    A numeric string becomes an ``int``, or a ``float`` when it has a
+    fractional part. Lists are walked. Anything else is returned unchanged,
+    so the API reports a bad value instead of this client hiding it.
+    """
+    if isinstance(value, list):
+        return [_number(item) for item in value]
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if not _DECIMAL.fullmatch(text):
+        return value
+    whole, _, fraction = text.partition(".")
+    return float(text) if fraction.strip("0") else int(whole)
+
+
 def _wire(value: Any) -> Any:
-    """Coerce one translated value to the type the request schemas use.
+    """Coerce one value of a non-numeric field: ints become strings.
 
-    Every scalar property of every ``*RequestSchema`` in ``doc/api.yml`` is
-    ``type: string`` -- there is no integer-typed request property in the
-    spec. Only ints are coerced, because ints are the only non-string scalar
-    the models produce: two read fields are typed ``int``
-    (``Event.event_area_id``, ``Benchmark.benchmark_group_id``), so
-    ``model_dump(mode="json")`` hands back a JSON int where the PUT wants a
-    string. Floats are deliberately left alone -- ``str(1.0)`` is ``"1.0"``,
-    a hazard of its own -- and booleans are excluded so ``True`` never
-    becomes ``"True"``.
+    This is the rule for every field a resource does not name in
+    :attr:`~get_connected_client.resources.base.Resource.numeric_fields`.
+    Booleans and floats are left alone -- ``str(True)`` and ``str(1.0)``
+    would change what was meant -- and lists are walked.
 
-    Lists are walked so id arrays (``schedule_ids``, ``group_ids``,
-    ``groups``) come out as strings too; the same pass is applied to the
-    fields a caller supplies to :meth:`UpdateMixin.prepare_patch`, so a
-    merged body is uniformly string-typed whichever side a value came from.
-
-    :param value: one value from the filtered dump, or one supplied field.
+    :param value: one value of a request body.
     :return: *value*, with ints stringified, recursing into lists.
     """
     if isinstance(value, bool):
@@ -225,6 +219,19 @@ class Resource(Generic[M]):
     #: ``tests/test_request_fields.py`` asserts each set matches the spec.
     required_fields: ClassVar[frozenset[str]] = frozenset()
 
+    #: Property names the POST or PUT request schema types ``integer`` or
+    #: ``number``, or as arrays of them. Every write sends these as JSON
+    #: numbers, so a caller may pass ``"3"`` or ``3``.
+    #: ``tests/test_request_fields.py`` asserts each set matches the spec.
+    numeric_fields: ClassVar[frozenset[str]] = frozenset()
+
+    def _wire_body(self, fields: dict[str, Any]) -> dict[str, Any]:
+        """Convert every value of a request body to the type its schema uses."""
+        return {
+            name: _number(value) if name in self.numeric_fields else _wire(value)
+            for name, value in fields.items()
+        }
+
     def __init__(self, client: GalaxyClient):
         """Bind this namespace to *client*, which performs all I/O."""
         self._client = client
@@ -251,11 +258,13 @@ class Resource(Generic[M]):
 
         Keeps every non-``None`` field named in
         :attr:`~get_connected_client.resources.base.Resource.request_fields`
-        and drops the rest; ints become strings, since every scalar property of
-        every request schema is ``type: string``. Resources whose read object
-        nests what the request schema wants flat -- an ``agency`` object where
-        the PUT takes ``agency_id`` -- override this, call it first, then
-        reshape.
+        and drops the rest. Fields named in
+        :attr:`~get_connected_client.resources.base.Resource.numeric_fields`
+        become JSON numbers, and a blank one (``""``, which the API sends for
+        an unset number) is dropped; any other int becomes a string.
+        Resources whose read object nests what the request schema wants flat --
+        an ``agency`` object where the PUT takes ``agency_id`` -- override
+        this, call it first, then reshape.
 
         This is the read half of
         :meth:`~get_connected_client.resources.base.UpdateMixin.prepare_patch`;
@@ -266,7 +275,15 @@ class Resource(Generic[M]):
         :return: the subset of *obj* the PUT request schema accepts.
         """
         data = obj.model_dump(mode="json", exclude_none=True, by_alias=True)
-        return {k: _wire(v) for k, v in data.items() if k in self.request_fields}
+        return self._wire_body(
+            {
+                k: v
+                for k, v in data.items()
+                if k in self.request_fields
+                # The API sends "" for an unset number; its PUT rejects that.
+                and not (k in self.numeric_fields and v == "")
+            }
+        )
 
     def _parse(self, payload: Any, model: type[GalaxyModel] | None = None) -> Any:
         """Validate *payload* into *model*, defaulting to ``self.model``.
@@ -378,13 +395,15 @@ class CreateMixin(Resource[M]):
     def create(self, **fields: Any) -> M | dict[str, Any] | None:
         """POST *fields* to the endpoint to create a row.
 
-        :param fields: the new row's attributes, sent as the JSON body.
+        :param fields: the new row's attributes, sent as the JSON body. Values
+            of :attr:`~get_connected_client.resources.base.Resource.numeric_fields`
+            are converted to numbers, and other ints to strings.
         :raises ReadOnlyError: the client is in read-only mode.
         :return: the parsed model when the API returns a ``data`` object;
             otherwise the raw response payload, since some endpoints return
             nothing or a bare message.
         """
-        payload = self._client.request("POST", self.path, json=fields)
+        payload = self._client.request("POST", self.path, json=self._wire_body(fields))
         data = payload.get("data") if isinstance(payload, dict) else None
         if isinstance(data, dict):
             return self._parse(data)
@@ -409,7 +428,7 @@ class UpdateMixin(Resource[M]):
         return payload
 
     def update(self, id: int, **fields: Any) -> M | dict[str, Any] | None:
-        """PUT *fields* to the row with this *id*, verbatim.
+        """PUT *fields* to the row with this *id*.
 
         The API keeps the value of any field left out, but answers 422 when a
         field the request schema marks required is missing, whatever the row
@@ -417,13 +436,16 @@ class UpdateMixin(Resource[M]):
         the required ones for you.
 
         :param id: the row to modify.
-        :param fields: the request body, sent as-is.
+        :param fields: the request body. It is sent verbatim apart from number
+            conversion: values of
+            :attr:`~get_connected_client.resources.base.Resource.numeric_fields`
+            become JSON numbers, and other ints strings.
         :raises ReadOnlyError: the client is in read-only mode.
         :return: the parsed model when the API returns a ``data`` object;
             otherwise the raw response payload, since some endpoints return
             nothing or a bare message.
         """
-        return self._put(id, fields)
+        return self._put(id, self._wire_body(fields))
 
     def prepare_patch(self, id: int, **fields: Any) -> PatchPlan:
         """Fetch the row and build the body changing *fields* -- no write.
@@ -431,8 +453,8 @@ class UpdateMixin(Resource[M]):
         The current record is fetched, passed through
         :meth:`~get_connected_client.resources.base.Resource.to_request`, and
         the required fields are taken from it. *fields* go on top after the
-        same int-to-string wire pass the fetched values get, and nothing else
-        is sent; the supplied fields always win, including keys outside
+        same type conversion the fetched values get, and nothing else is sent;
+        the supplied fields always win, including keys outside
         :attr:`~get_connected_client.resources.base.Resource.request_fields`
         (the caller may know something the spec does not). The returned plan
         carries the body a PUT would send and the list of fields that actually
@@ -455,10 +477,9 @@ class UpdateMixin(Resource[M]):
                 "update has no record to take required fields from; use update()"
             )
         current = self.to_request(self._get_one(self._url(id)))
-        # Supplied fields win, but go through the same wire pass as the
-        # fetched ones: a caller's ``agency_id=4`` or ``schedule_ids=[77]``
-        # must not put a JSON number in a body the spec types as strings.
-        supplied = {name: _wire(value) for name, value in fields.items()}
+        # Supplied fields win, but are converted like the fetched ones, so a
+        # caller may pass ``agency_id="4"`` or ``4``.
+        supplied = self._wire_body(fields)
         required = {k: v for k, v in current.items() if k in self.required_fields}
         body = {**required, **supplied}
         changes = [

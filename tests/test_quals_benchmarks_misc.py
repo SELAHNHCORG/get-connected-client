@@ -241,7 +241,7 @@ def test_benchmarks_crud(client, api):
     )
     assert json.loads(created.calls.last.request.content) == {
         "benchmark_title": "10 Hours",
-        "benchmark_hours": "10",
+        "benchmark_hours": 10,
     }
 
     updated = api.put("/benchmarks/5").respond(json={})
@@ -255,12 +255,12 @@ def test_benchmarks_crud(client, api):
     assert removed.called
 
 
-def test_benchmark_to_request_stringifies_group_id(client):
-    """benchmark_group_id is int on the model but `type: string` on the PUT."""
+def test_benchmark_to_request_sends_group_id_as_a_number(client):
+    """benchmark_group_id is `type: integer` on the PUT."""
     body = Benchmarks(client).to_request(
         Benchmark.model_validate({**BENCHMARK_ROW, "benchmark_group_id": 3})
     )
-    assert body["benchmark_group_id"] == "3"
+    assert body["benchmark_group_id"] == 3
 
 
 def test_benchmarks_list_show_inactive_is_sent(client, api):
@@ -587,7 +587,7 @@ _COVERED_BY_OTHER_VERTICALS = (
 
 
 def test_full_api_spec_coverage():
-    """The whole client now covers every one of the spec's 66 paths.
+    """The whole client now covers every one of the spec's 67 paths.
 
     This is the capstone guard for the project: it parses ``doc/api.yml``
     directly and asserts the union of every vertical's covered-path set --
@@ -604,7 +604,7 @@ def test_full_api_spec_coverage():
     assert all_spec_paths - all_covered == set(), (
         "spec paths with no covering namespace"
     )
-    assert len(all_spec_paths) == 66
+    assert len(all_spec_paths) == 67
 
 
 # --------------------------------------------------------------------------
@@ -732,7 +732,7 @@ def test_cli_benchmarks_create_confirmed(api, cli_env):
     assert result.exit_code == 0, result.output
     assert json.loads(route.calls.last.request.content) == {
         "benchmark_title": "10 Hours",
-        "benchmark_hours": "10",
+        "benchmark_hours": 10,
     }
 
 

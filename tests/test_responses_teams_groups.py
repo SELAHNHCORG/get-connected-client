@@ -163,10 +163,11 @@ def test_group_user_model_fields():
     assert len(GroupUser.model_fields) == 6
 
 
-def test_group_to_request_drops_membership_and_keeps_ug_type_absent(client):
+def test_group_to_request_drops_membership(client):
     group = Group.model_validate(
         {
             **GROUP_ROW,
+            "ug_type": "gc",
             "users": [{"id": "1", "user_fname": "A"}],
             "needs": [{"id": "2", "need_title": "N"}],
             "agencies": [{"id": "3", "agency_name": "G"}],
@@ -175,8 +176,11 @@ def test_group_to_request_drops_membership_and_keeps_ug_type_absent(client):
         }
     )
     body = Groups(client).to_request(group)
-    assert body == {"ug_title": "Rotary Club", "ug_status": "active"}
-    assert "ug_type" not in body
+    assert body == {
+        "ug_title": "Rotary Club",
+        "ug_status": "active",
+        "ug_type": "gc",
+    }
 
 
 def test_group_patch_sends_filtered_body(client, api):
@@ -208,16 +212,13 @@ def test_response_to_request_derives_ids(client):
     )
     assert Responses(client).to_request(response) == {
         "response_note": "Bring gloves",
-        "need_id": "42",
-        "user_id": "5",
-        "schedule_ids": ["77"],
-        "team_id": "3",
+        "need_id": 42,
+        "user_id": 5,
     }
 
 
 def test_response_to_request_without_nested_objects(client):
-    """Pins the body a shiftless response produces; the PUT would 422 on the
-    missing schedule_ids (see Responses.to_request)."""
+    """No nested objects, so no ids to derive."""
     body = Responses(client).to_request(Response.model_validate(RESPONSE_ROW))
     assert body == {}
 
@@ -237,9 +238,8 @@ def test_response_patch_sends_derived_body(client, api):
     Responses(client).patch(7, response_note="Bring gloves and hat")
     assert json.loads(route.calls.last.request.content) == {
         "response_note": "Bring gloves and hat",
-        "need_id": "42",
-        "user_id": "5",
-        "schedule_ids": ["77"],
+        "need_id": 42,
+        "user_id": 5,
     }
 
 
@@ -292,7 +292,7 @@ def test_responses_create_body(client, api):
         "need_id": 42,
         "user_id": 4,
         "team_id": 3,
-        "schedule_ids": ["1"],
+        "schedule_ids": [1],
         "response_note": "Bring gloves",
     }
 
@@ -587,9 +587,8 @@ def test_cli_responses_update_merges_data(api, cli_env):
     assert result.exit_code == 0, result.output
     assert json.loads(route.calls.last.request.content) == {
         "response_note": "Bring gloves and hat",
-        "need_id": "42",
-        "user_id": "4",
-        "schedule_ids": ["99"],
+        "need_id": 42,
+        "user_id": 4,
     }
 
 
@@ -779,8 +778,8 @@ def test_cli_groups_update_merges_data(api, cli_env):
         "ug_status": "inactive",
         "ug_description": "Local service club",
     }
-    # ug_type is required by the PUT and never returned by GET, so the merge
-    # cannot derive it: the operator has to hear about it.
+    # ug_type is required by the PUT and this row has none, so the merge cannot
+    # fill it: the operator has to hear about it.
     assert "ug_type" in result.stderr
 
 

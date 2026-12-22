@@ -102,23 +102,22 @@ def test_event_to_request_renames_tags(client):
         "event_title": "Volunteer Fair",
         "event_date_start": "2024-03-01 08:00:00",
         "event_location": "Community Center",
-        "event_tags": ["Fair", "Family"],
+        "tags": ["Fair", "Family"],
     }
 
 
 def test_event_to_request_without_tags(client):
-    """No tags on the read object -- no event_tags key, not an empty list."""
+    """No tags on the read object -- no tags key, not an empty list."""
     body = Events(client).to_request(Event.model_validate(EVENT_ROW))
-    assert "event_tags" not in body
     assert "tags" not in body
 
 
-def test_event_to_request_stringifies_event_area_id(client):
-    """event_area_id is int on the model but `type: string` on the PUT."""
+def test_event_to_request_sends_event_area_id_as_a_number(client):
+    """event_area_id is `type: integer` on the PUT."""
     body = Events(client).to_request(
         Event.model_validate({**EVENT_ROW, "event_area": "agency", "event_area_id": 9})
     )
-    assert body["event_area_id"] == "9"
+    assert body["event_area_id"] == 9
 
 
 def test_event_patch_leaves_tags_alone(client, api):
@@ -138,7 +137,7 @@ def test_event_patch_leaves_tags_alone(client, api):
 # mapping for CRUD is retested here.
 
 
-def test_hour_to_request_derives_ids_and_start(client):
+def test_hour_to_request_matches_the_put_schema(client):
     hour = Hour.model_validate(
         {
             **HOUR_ROW,
@@ -151,19 +150,21 @@ def test_hour_to_request_derives_ids_and_start(client):
         }
     )
     assert Hours(client).to_request(hour) == {
-        "hour_hours": "3",
+        "hour_hours": 3,
         "hour_status": "approved",
         "hour_start": "2024-03-01 08:00:00",
-        "user_id": "5",
-        "group_ids": ["9"],
+        "hour_date_start": "2024-03-01 08:00:00",
+        "hour_date_end": "2024-03-01 11:00:00",
+        "hour_description": "Raking",
     }
 
 
 def test_hour_to_request_without_nested_objects(client):
     assert Hours(client).to_request(Hour.model_validate(HOUR_ROW)) == {
-        "hour_hours": "3",
+        "hour_hours": 3,
         "hour_status": "approved",
         "hour_start": "2024-03-01 08:00:00",
+        "hour_date_start": "2024-03-01 08:00:00",
     }
 
 
@@ -174,24 +175,13 @@ def test_hour_to_request_without_hour_date_start(client):
     assert "hour_start" not in body
 
 
-def test_hour_to_request_empty_groups_sends_empty_list(client):
-    """An empty ``groups`` list means "no groups" on a replacement PUT,
-    unlike omitting the key entirely (which leaves groups untouched)."""
-    body = Hours(client).to_request(Hour.model_validate({**HOUR_ROW, "groups": []}))
-    assert body["group_ids"] == []
-
-
-def test_hour_patch_sends_derived_body(client, api):
+def test_hour_patch_sends_only_the_changes(client, api):
     api.get("/hours/7").respond(
         json={"data": {**HOUR_ROW, "user": {"id": "5"}, "groups": {"id": "9"}}}
     )
     route = api.put("/hours/7").respond(json={"data": HOUR_ROW})
     Hours(client).patch(7, hour_status="denied")
-    assert json.loads(route.calls.last.request.content) == {
-        "hour_hours": "3",
-        "hour_status": "denied",
-        "hour_start": "2024-03-01 08:00:00",
-    }
+    assert json.loads(route.calls.last.request.content) == {"hour_status": "denied"}
 
 
 # --------------------------------------------------------------------------
@@ -231,25 +221,38 @@ def test_events_list_no_show_inactive(client, api):
     assert params["per_page"] == "150"
 
 
+def test_events_rsvps(client, api):
+    api.get("/events/42/rsvp").respond(
+        json={"data": [{"user_id": "4", "status": "yes"}]}
+    )
+    (rsvp,) = Events(client).rsvps(42)
+    assert (rsvp.user_id, rsvp.status) == (4, "yes")
+
+
+def test_events_rsvps_404_is_empty(client, api):
+    api.get("/events/42/rsvp").respond(status_code=404)
+    assert Events(client).rsvps(42) == []
+
+
 def test_client_attaches_events_namespace(client):
     assert isinstance(client.events, Events)
 
 
 def test_events_covers_every_spec_operation():
-    """Keep the class docstring's "5 operations" claim from going stale."""
+    """Keep the class docstring's "6 operations" claim from going stale."""
     endpoints = {
         name
         for name, member in inspect.getmembers(Events, inspect.isfunction)
         if not name.startswith("_") and name not in NOT_ENDPOINTS
     }
-    assert len(endpoints) == 5
+    assert len(endpoints) == 6
 
 
-_COVERED_EVENTS_PATHS = {"/events", "/events/{id}"}
+_COVERED_EVENTS_PATHS = {"/events", "/events/{id}", "/events/{id}/rsvp"}
 
 
 def test_events_covers_every_spec_path():
-    """Guard the class docstring's "2 of 2 paths" claim against spec drift."""
+    """Guard the class docstring's "3 of 3 paths" claim against spec drift."""
     spec_path = Path(__file__).resolve().parent.parent / "doc" / "api.yml"
     spec = yaml.safe_load(spec_path.read_text())
     spec_events_paths = {
@@ -275,7 +278,7 @@ def test_hours_crud(client, api):
     created = api.post("/hours").respond(json={"data": HOUR_ROW})
     assert Hours(client).create(hour_hours="3", hour_status="approved").id == 7
     assert json.loads(created.calls.last.request.content) == {
-        "hour_hours": "3",
+        "hour_hours": 3,
         "hour_status": "approved",
     }
 
@@ -312,8 +315,8 @@ def test_hours_create_body_explicit_fields(client, api):
     assert json.loads(route.calls.last.request.content) == {
         "user_id": 4,
         "response_id": 9,
-        "hour_hours": "3",
-        "hour_miles": "10",
+        "hour_hours": 3,
+        "hour_miles": 10,
         "hour_start": "2024-03-01 08:00:00",
         "hour_status": "approved",
     }
@@ -525,8 +528,8 @@ def test_cli_hours_create_confirmed(api, cli_env):
     assert json.loads(route.calls.last.request.content) == {
         "user_id": 4,
         "response_id": 9,
-        "hour_hours": "3",
-        "hour_miles": "10",
+        "hour_hours": 3,
+        "hour_miles": 10,
         "hour_start": "2024-03-01 08:00:00",
         "hour_status": "approved",
     }
@@ -550,12 +553,10 @@ def test_cli_hours_update_merges_data(api, cli_env):
     )
     assert result.exit_code == 0, result.output
     assert json.loads(route.calls.last.request.content) == {
-        "hour_hours": "3",
-        "hour_start": "2024-03-01 08:00:00",
         "hour_status": "denied",
         "hour_location": "Park",
     }
-    # The merge supplied every required field; nothing to warn about.
+    # PUT /hours requires nothing; nothing to warn about.
     assert "required" not in result.stderr
 
 

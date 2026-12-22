@@ -20,8 +20,7 @@ from .base import (
     ListMixin,
     Resource,
     UpdateMixin,
-    _id_str,
-    _id_strs,
+    _ids,
 )
 
 
@@ -82,10 +81,9 @@ class CopyResult:
     ``error`` is set when the POST failed. ``description_check`` is ``None``
     for a step that is not stand-alone and for a failed step. For a created
     stand-alone copy it says whether the ``hour_description`` that was sent
-    (the field is not in the API's request schema) was read back:
-    :attr:`DescriptionCheck.DROPPED` only when the re-read succeeded and the
-    text differs, :attr:`DescriptionCheck.UNVERIFIED` when no id came back or
-    the re-read failed.
+    was read back: :attr:`DescriptionCheck.DROPPED` only when the re-read
+    succeeded and the text differs, :attr:`DescriptionCheck.UNVERIFIED` when
+    no id came back or the re-read failed.
 
     ``error`` is a :class:`GalaxyError` for a refused POST. A pydantic
     ``ValidationError`` means the API answered with a body the model rejects,
@@ -120,8 +118,9 @@ def _hour_key(hour: Hour) -> tuple[str, str]:
     """What makes two hours "the same" for :meth:`Hours.plan_copy`'s skip.
 
     The start and the hours; status is left out because the API may save a
-    copy under a different status. ``hour_hours`` is compared as a number, so ``"3"`` equals ``"3.00"``; a
-    value that is not a number is compared as written.
+    copy under a different status. ``hour_hours`` is compared as a number, so
+    ``"3"`` equals ``"3.00"``; a value that is not a number is compared as
+    written.
     """
     raw = hour.hour_hours or ""
     try:
@@ -166,8 +165,8 @@ def _copy_body(hour: Hour, target_user: int) -> dict[str, Any]:
     if hour.hour_date_start is not None:
         body["hour_start"] = hour.hour_date_start
     if hour.groups is not None:
-        body["group_ids"] = _id_strs(hour.groups)
-    body["user_id"] = str(target_user)
+        body["group_ids"] = _ids(hour.groups)
+    body["user_id"] = target_user
     if hour.hour_description:
         body["hour_description"] = hour.hour_description[:_DESCRIPTION_MAX]
     return body
@@ -194,75 +193,68 @@ class Hours(
     from the mixins.
 
     It also offers :meth:`plan_copy` and :meth:`copy`, which re-create one
-    user's hours on another user's account using ``/hours`` plus reads of ``/users/{id}/hours`` and
-    ``/needs/{id}/responses``.
+    user's hours on another user's account using ``/hours`` plus reads of
+    ``/users/{id}/hours`` and ``/needs/{id}/responses``.
 
-    Unlike ``/events``, ``/hours`` list does accept ``show_inactive``::
+    Like most list endpoints, ``/hours`` accepts ``show_inactive``::
 
         client.hours.list(show_inactive=True)
 
     .. note::
-       ``response_id`` ties an hour to the response it was logged against
-       and is **never returned by** ``GET`` -- the read object carries a
-       ``need`` object instead, and ``need.id`` is not a response id.
-       :meth:`to_request` therefore cannot carry it, and a merged update on a
-       need-linked hour (``hour_type == "need"``) sends it absent, which may
-       detach the hour from its response. Look the id up with
-       ``client.needs.responses(hour.need.id)`` and match on the volunteer
-       (``response.user.id == hour.user.id``), then pass ``response_id=`` to
-       :meth:`~get_connected_client.resources.base.UpdateMixin.patch` to
-       preserve the link.
+       ``PUT /hours/{id}`` ignores ``user_id``, ``response_id`` and
+       ``group_ids``, and an update leaves all three as they were. ``GET``
+       reports the response as ``hour_response_id``.
+
+       It also ignores ``hour_start``, and never moves ``hour_date_end`` when
+       ``hour_hours`` or ``hour_date_start`` changes, whatever the field
+       descriptions in ``doc/api.yml`` say. To move an hour, send
+       ``hour_date_start`` and ``hour_date_end``. Omitted fields keep their
+       values.
     """
 
     path = "/hours"
     model = Hour
     request_fields = frozenset(
         {
-            "group_ids",
             "hour_contact_details",
             "hour_contact_name",
+            "hour_date_end",
+            "hour_date_start",
+            "hour_description",
             "hour_hours",
             "hour_location",
             "hour_miles",
             "hour_relationship",
             "hour_start",
             "hour_status",
-            "response_id",
-            "user_id",
         }
     )
 
-    required_fields = frozenset(
+    numeric_fields = frozenset(
         {
+            "group_ids",
             "hour_hours",
-            "hour_start",
-            "hour_status",
+            "hour_miles",
+            "response_id",
+            "user_id",
         }
     )
 
     def to_request(self, obj: Hour) -> dict[str, Any]:
         """Flatten a fetched hour record into the shape ``PUT /hours/{id}`` wants.
 
-        The request schema names the volunteer as ``user_id``, the groups as
-        ``group_ids`` and the start as ``hour_start``; the read object nests
-        the first two and calls the third ``hour_date_start``. Ids are sent
-        as strings.
-
-        ``response_id`` has no counterpart on the read object at all -- see
-        the class docstring's note. ``hour_start`` is required by the PUT,
-        so a fetched record with no ``hour_date_start`` yields a body
-        without it and the caller must supply it.
+        The volunteer, the response and the groups are not part of the
+        request schema -- see the class note. ``hour_start`` is filled from
+        ``hour_date_start`` only so that a diff of a supplied ``hour_start``
+        shows the current value; the API ignores it on update.
 
         :param obj: the fetched hour record.
         :return: the request body.
         """
         body = super().to_request(obj)
         if obj.hour_date_start is not None:
+            # Lets a diff of a supplied ``hour_start`` show the current value.
             body["hour_start"] = obj.hour_date_start
-        if (user_id := _id_str(obj.user)) is not None:
-            body["user_id"] = user_id
-        if obj.groups is not None:
-            body["group_ids"] = _id_strs(obj.groups)
         return body
 
     # -- copy between users ----------------------------------------------
@@ -332,13 +324,13 @@ class Hours(
                     response_id = responses[need.id]
                 if response_id is not None:
                     kind = CopyKind.LINKED
-                    body["response_id"] = str(response_id)
+                    body["response_id"] = response_id
                 else:
                     kind = CopyKind.STANDALONE
                     body["hour_description"] = _need_description(
                         need, hour.hour_description
                     )[:_DESCRIPTION_MAX]
-            steps.append(CopyStep(source=hour, body=body, kind=kind))
+            steps.append(CopyStep(source=hour, body=self._wire_body(body), kind=kind))
         return CopyPlan(
             source_user=source_user,
             target_user=target_user,
@@ -362,8 +354,7 @@ class Hours(
 
         Each failure is recorded on its :class:`CopyResult`; nothing is
         rolled back. A stand-alone copy is fetched again to check its
-        ``hour_description`` was kept, since that field is not in the
-        request schema.
+        ``hour_description``, which carries the need's name, was kept.
 
         :raises ReadOnlyError: the client is read-only. Raised by the first
             POST, so nothing is written.

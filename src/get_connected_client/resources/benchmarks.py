@@ -59,6 +59,13 @@ class Benchmarks(
         }
     )
 
+    numeric_fields = frozenset(
+        {
+            "benchmark_group_id",
+            "benchmark_hours",
+        }
+    )
+
     def users(self, id: int) -> list[UserMini]:
         """The users who have earned this benchmark."""
         return self._get_list(self._url(id, "users"), UserMini)

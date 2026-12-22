@@ -121,6 +121,12 @@ class Users(
         }
     )
 
+    numeric_fields = frozenset(
+        {
+            "user_grad_year",
+        }
+    )
+
     # -- agencies ---------------------------------------------------------
 
     def agencies(self, id: int) -> list[AgencyMini]:

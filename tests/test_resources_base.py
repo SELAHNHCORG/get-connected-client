@@ -4,7 +4,6 @@ import pytest
 
 from get_connected_client.exceptions import NotFoundError
 from get_connected_client.models.common import Tag
-from get_connected_client.models.hours import Hour
 from get_connected_client.models.needs import Need
 from get_connected_client.models.responses import Response
 from get_connected_client.resources.base import (
@@ -16,12 +15,12 @@ from get_connected_client.resources.base import (
     PatchPlan,
     Resource,
     UpdateMixin,
-    _id_str,
-    _id_strs,
+    _id,
+    _ids,
     _names,
+    _number,
     _wire,
 )
-from get_connected_client.resources.hours import Hours
 from get_connected_client.resources.needs import Needs
 from get_connected_client.resources.responses import Responses
 
@@ -217,16 +216,43 @@ def test_patch_plan_exported():
     assert get_connected_client.Change is Change
 
 
+class NumericWidgets(RequestWidgets):
+    request_fields = frozenset({"name", "count", "ids"})
+    numeric_fields = frozenset({"count", "ids"})
+
+
 def test_id_helpers():
-    """The wire convention, in one place: ids go over as strings."""
-    assert _id_str(None) is None
-    assert _id_str(Tag(id=None, name="a")) is None
-    assert _id_str(Tag(id=0, name="a")) == "0"  # 0 is a valid id
-    assert _id_strs(None) == []
-    assert _id_strs([]) == []
-    assert _id_strs([Tag(id=1), Tag(id=None), Tag(id=2)]) == ["1", "2"]
+    assert _id(None) is None
+    assert _id(Tag(id=None, name="a")) is None
+    assert _id(Tag(id=0, name="a")) == 0  # 0 is a valid id
+    assert _ids(None) == []
+    assert _ids([Tag(id=1), Tag(id=None), Tag(id=2)]) == [1, 2]
     assert _names(None) == []
     assert _names([Tag(name="a"), Tag(name=""), Tag(name=None)]) == ["a"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("3", 3),
+        ("3.00", 3),
+        ("2.5", 2.5),
+        (" 4 ", 4),
+        ("-1", -1),
+        (["1", 2], [1, 2]),
+        (7, 7),
+        ("abc", "abc"),
+        ("nan", "nan"),
+        ("1e9", "1e9"),
+        ("", ""),
+        (None, None),
+        (True, True),
+    ],
+)
+def test_number(value, expected):
+    result = _number(value)
+    assert result == expected
+    assert type(result) is type(expected)
 
 
 def test_prepare_patch_reports_missing_required_without_refusing(client, api):
@@ -252,14 +278,9 @@ def test_supplied_field_clears_missing_required(client, api):
 #: (resource, model, read attribute, the nested shape, the key it would derive)
 ID_DERIVED = [
     (Needs, Need, "agency", {"agency_name": "HH"}, "agency_id"),
-    (Needs, Need, "initiative", {"init_title": "Spring"}, "initiative_id"),
-    (Needs, Need, "groups", [{"group_title": "Rotary"}], "groups"),
-    (Hours, Hour, "user", {"user_fname": "Ada"}, "user_id"),
-    (Hours, Hour, "groups", [{"group_title": "Rotary"}], "group_ids"),
     (Responses, Response, "need", {"need_title": "Cleanup"}, "need_id"),
     (Responses, Response, "user", {"user_fname": "Ada"}, "user_id"),
-    (Responses, Response, "shift", {"start": "2024-03-01 08:00:00"}, "schedule_ids"),
-    (Responses, Response, "team", {"team_name": "Crew"}, "team_id"),
+    (Needs, Need, "interests", [{"name": "Trees"}], "interests"),
 ]
 
 
@@ -294,13 +315,21 @@ def test_wire_stringifies_ints_and_walks_lists():
     assert _wire([1, "2", [3], True]) == ["1", "2", ["3"], True]
 
 
-def test_prepare_patch_wires_supplied_ints_and_id_lists(client, api):
-    """Supplied fields go through the same int->str pass as fetched ones,
-    so a merged body never mixes a JSON number with the spec's string ids."""
+def test_numeric_fields_are_sent_as_numbers_by_every_write(client, api):
+    sent = {"name": 42, "count": "2.5", "ids": ["1", 2]}
+    wired = {"name": "42", "count": 2.5, "ids": [1, 2]}
+    post = api.post("/rwidgets").respond(json={})
+    put = api.put("/rwidgets/5").respond(json={})
     api.get("/rwidgets/5").respond(json={"data": {"id": 5, "name": "old"}})
-    plan = RequestWidgets(client).prepare_patch(5, name=42, tags=[7, "8"])
-    assert plan.body == {"name": "42", "tags": ["7", "8"]}
-    assert plan.changes == [
-        Change(field="name", old="old", new="42"),
-        Change(field="tags", old=None, new=["7", "8"]),
-    ]
+    widgets = NumericWidgets(client)
+    widgets.create(**sent)
+    assert json.loads(post.calls.last.request.content) == wired
+    widgets.update(5, **sent)
+    assert json.loads(put.calls.last.request.content) == wired
+    widgets.patch(5, **sent)
+    assert json.loads(put.calls.last.request.content) == wired
+
+
+def test_to_request_drops_a_blank_number(client):
+    row = Tag.model_validate({"id": 1, "name": "", "count": ""})
+    assert NumericWidgets(client).to_request(row) == {"name": ""}
