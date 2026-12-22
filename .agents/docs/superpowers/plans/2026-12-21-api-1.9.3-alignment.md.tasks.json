@@ -52,7 +52,7 @@
     {
       "id": 6,
       "subject": "Task 7: Needs, teams, users and hours commands",
-      "status": "in_progress",
+      "status": "completed",
       "description": "**Goal:** The remaining changed calls and options.\n\n**Files:**\n- Modify: `src/get_connected_client/resources/{needs,teams}.py`, `src/get_connected_client/cli/{needs,teams,users,hours,groups,responses}.py`\n- Test: `tests/test_needs.py`, `tests/test_responses_teams_groups.py`, `tests/test_users.py`, `tests/test_events_hours.py`\n\n**Acceptance Criteria:**\n- [ ] `needs.questions()` returns `NeedQuestions`, empty on 404.\n- [ ] `teams.add_member` requires `sch_id` and can set a leader.\n- [ ] `needs list` has `--show-archived` and `--show-canceled`; `--agency-id` and `users list --status` take one value.\n- [ ] `responses update` has no `--team-id`. `hours update` has no `--user-id` or `--response-id`, and `--start` changes the start time under the behaviour Task 1 found.\n\n**Verify:** full suite → three `exit 0`\n\nSee plan section 'Task 7: Needs, teams, users and hours commands'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/resources/{needs,teams}.py\", \"src/get_connected_client/cli/{needs,teams,users,hours,groups,responses}.py\", \"tests/test_needs.py\", \"tests/test_responses_teams_groups.py\", \"tests/test_users.py\", \"tests/test_events_hours.py\"], \"verifyCommand\": \"full suite \\u2192 three `exit 0`\", \"acceptanceCriteria\": [\"`needs.questions()` returns `NeedQuestions`, empty on 404.\", \"`teams.add_member` requires `sch_id` and can set a leader.\", \"`needs list` has `--show-archived` and `--show-canceled`; `--agency-id` and `users list --status` take one value.\", \"`responses update` has no `--team-id`. `hours update` has no `--user-id` or `--response-id`, and `--start` changes the start time under the behaviour Task 1 found.\"]}\n```",
       "blockedBy": [
         5
@@ -61,12 +61,12 @@
     {
       "id": 7,
       "subject": "Task 8: Docs and final checks",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** The docs describe the new behaviour, and every check passes.\n\n**Files:**\n- Modify: `doc/source/cli.rst`, `doc/source/quickstart.rst`\n\n**Acceptance Criteria:**\n- [ ] Nothing in `src`, `doc/source` or `README.md` says PUT is a full replacement or names a removed field.\n- [ ] Lint, format, types, docs, the full suite and the drift script all pass.\n\n**Verify:** the commands in Steps 3 and 4.\n\nSee plan section 'Task 8: Docs and final checks'.\n\n```json:metadata\n{\"files\": [\"doc/source/cli.rst\", \"doc/source/quickstart.rst\"], \"verifyCommand\": \"the commands in Steps 3 and 4.\", \"acceptanceCriteria\": [\"Nothing in `src`, `doc/source` or `README.md` says PUT is a full replacement or names a removed field.\", \"Lint, format, types, docs, the full suite and the drift script all pass.\"]}\n```",
       "blockedBy": [
         6
       ]
     }
   ],
-  "lastUpdated": "2026-12-21T17:14:14-08:00"
+  "lastUpdated": "2026-12-21T17:25:37-08:00"
 }

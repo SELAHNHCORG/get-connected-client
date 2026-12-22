@@ -69,7 +69,7 @@ class Needs(
        ``start_date``/``start_time`` arguments and joins them into ``start``
        to match what the endpoint actually expects on the wire. For the
        same reason :meth:`to_request` never carries a fetched need's shifts
-       into a merged update. Dicts inside ``needs.create(shifts=[...])`` are
+       into an update body. Dicts inside ``needs.create(shifts=[...])`` are
        sent as given.
     """
 

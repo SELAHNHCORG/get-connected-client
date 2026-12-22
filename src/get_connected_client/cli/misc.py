@@ -81,7 +81,7 @@ def update_cluster(
 @clusters_app.command("delete")
 @handle_errors
 def delete_cluster(ctx: typer.Context, id: int = _CLUSTER_ID) -> None:
-    """Delete a cluster."""
+    """Delete a cluster (a soft delete)."""
     state = get_state(ctx)
     confirm_write(state, f"DELETE {state.client.clusters.url(id)}")
     state.client.clusters.delete(id)
