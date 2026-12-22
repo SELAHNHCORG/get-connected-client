@@ -57,23 +57,13 @@ def test_cluster_round_trip(live_client):
                 live_client.clusters.delete(cluster_id)
 
     name = f"{_SELFTEST_PREFIX}-{uuid.uuid4().hex[:8]}"
-    made = live_client.clusters.create(name=name)
-    made_id = next((c.id for c in made if c.name == name), None)
-    if made_id is None:
-        # The API didn't hand back a usable id -- try to find the cluster we
-        # just created by name so it doesn't leak, then fail loudly (not
-        # skip): a stranded cluster with no id to clean up is a real bug.
-        for cluster in live_client.clusters.list():
-            if cluster.name == name:
-                stray_id = getattr(cluster, "id", None)
-                if stray_id is not None:
-                    live_client.clusters.delete(stray_id)
-        pytest.fail(
-            f"API did not return the created cluster id; cluster {name!r} "
-            "may need manual cleanup"
-        )
     try:
-        names = [c.name for c in live_client.clusters.list()]
-        assert name in names
+        made = live_client.clusters.create(name=name)
+        assert name in [c.name for c in made]
+        assert name in [c.name for c in live_client.clusters.list()]
     finally:
-        live_client.clusters.delete(made_id)
+        # By name, whatever create returned or raised, so a failure anywhere
+        # above cannot strand the cluster.
+        for cluster in live_client.clusters.list():
+            if cluster.name == name and cluster.id is not None:
+                live_client.clusters.delete(cluster.id)

@@ -353,11 +353,18 @@ def test_cli_events_list_json(api, cli_env):
     assert json.loads(result.output)[0]["event_title"] == "Volunteer Fair"
 
 
-def test_cli_events_list_show_inactive(api, cli_env):
+@pytest.mark.parametrize(
+    ("flag", "expected"),
+    [(None, None), ("--show-inactive", "Yes"), ("--no-show-inactive", "No")],
+)
+def test_cli_events_show_inactive_is_tri_state(api, cli_env, flag, expected):
+    """Omitted means "take the server default", not "send No"."""
     route = api.get("/events").respond(json={"data": [EVENT_ROW]})
-    result = runner.invoke(app, ["events", "list", "--show-inactive"])
+    result = runner.invoke(app, ["events", "list", *([flag] if flag else [])])
     assert result.exit_code == 0, result.output
-    assert route.calls.last.request.url.params["show_inactive"] == "Yes"
+    params = route.calls.last.request.url.params
+    assert params.get("show_inactive") == expected
+    assert params["per_page"] == "150"
 
 
 def test_cli_events_rsvps(api, cli_env):

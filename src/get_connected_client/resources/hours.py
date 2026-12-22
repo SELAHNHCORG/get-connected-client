@@ -230,6 +230,7 @@ class Hours(
         }
     )
 
+    required_fields = frozenset()  # the PUT requires nothing
     numeric_fields = frozenset(
         {
             "group_ids",

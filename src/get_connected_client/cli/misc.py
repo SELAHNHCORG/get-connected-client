@@ -44,9 +44,10 @@ def list_clusters(ctx: typer.Context) -> None:
 @clusters_app.command("create")
 @handle_errors
 def create_cluster(
-    ctx: typer.Context, name: str = typer.Option(..., "--name", help="Cluster name.")
+    ctx: typer.Context,
+    name: str = typer.Option(..., "--name", help="Name, at least 4 characters."),
 ) -> None:
-    """Create a cluster."""
+    """Create a cluster. Prints every active cluster on the site."""
     state = get_state(ctx)
     fields = {"name": name}
     confirm_write(state, f"POST {state.client.clusters.url()}", fields)

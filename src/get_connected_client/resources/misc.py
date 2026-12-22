@@ -46,17 +46,19 @@ class Clusters(
         rows = payload.get("data") if isinstance(payload, dict) else None
         if isinstance(rows, dict):
             rows = [rows]
-        return [self._parse(row) for row in rows or []]
+        if not isinstance(rows, list):
+            return []
+        return [self._parse(row) for row in rows if isinstance(row, dict)]
 
     def create(self, *, name: str) -> builtins.list[Cluster]:
         """Create a cluster. Find it by *name* in the returned list."""
-        return self._all(self._client.request("POST", self._url(), json={"name": name}))
+        body = self._wire_body({"name": name})
+        return self._all(self._client.request("POST", self._url(), json=body))
 
     def update(self, id: int, *, name: str) -> builtins.list[Cluster]:
         """Rename a cluster; the agencies in it follow the new name."""
-        return self._all(
-            self._client.request("PUT", self._url(id), json={"name": name})
-        )
+        body = self._wire_body({"name": name})
+        return self._all(self._client.request("PUT", self._url(id), json=body))
 
 
 class Lookups(Resource[Cause]):

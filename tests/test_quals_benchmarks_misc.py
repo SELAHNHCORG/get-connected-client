@@ -807,6 +807,7 @@ def test_cli_clusters_create_confirmed(api, cli_env):
     route = api.post("/clusters").respond(json={"data": [CLUSTER_ROW]})
     result = runner.invoke(app, ["--yes", "clusters", "create", "--name", "Downtown"])
     assert result.exit_code == 0, result.output
+    assert "Downtown" in result.output
     assert json.loads(route.calls.last.request.content) == {"name": "Downtown"}
 
 
@@ -821,6 +822,12 @@ def test_cli_clusters_help_lists_every_command():
     out = runner.invoke(app, ["clusters", "--help"]).output
     for command in ("list", "get", "create", "update", "delete"):
         assert command in out
+
+
+@pytest.mark.parametrize("data", [None, [], "abc", 5, ["a", None]])
+def test_clusters_write_tolerates_an_odd_reply(client, api, data):
+    api.post("/clusters").respond(json={"data": data})
+    assert Clusters(client).create(name="Downtown") == []
 
 
 def test_cli_clusters_get(api, cli_env):

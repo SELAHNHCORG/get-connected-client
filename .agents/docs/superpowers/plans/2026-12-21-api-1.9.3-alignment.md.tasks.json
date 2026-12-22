@@ -43,7 +43,7 @@
     {
       "id": 5,
       "subject": "Task 6: Cluster get/update, event options and list flags",
-      "status": "in_progress",
+      "status": "completed",
       "description": "**Goal:** The remaining new operations and filters for clusters and events, in the library and CLI.\n\n**Files:**\n- Modify: `src/get_connected_client/resources/{base,misc}.py`, `src/get_connected_client/cli/{misc,events}.py`, `tests/live/test_live_write.py`\n- Test: `tests/test_quals_benchmarks_misc.py`, `tests/test_events_hours.py`, `tests/test_resources_base.py`\n\n**Acceptance Criteria:**\n- [ ] `clusters.get`, `clusters.update`, `clusters.create` return `Cluster`, `list[Cluster]`, `list[Cluster]`.\n- [ ] A boolean list filter sends `Yes` for `True` and is omitted for `False`.\n- [ ] `galaxy clusters get|update`, `galaxy events rsvps` and `galaxy events list --show-inactive` work.\n\n**Verify:** `just test tests/test_quals_benchmarks_misc.py tests/test_events_hours.py tests/test_resources_base.py` → all pass\n\nSee plan section 'Task 6: Cluster get/update, event options and list flags'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/resources/{base,misc}.py\", \"src/get_connected_client/cli/{misc,events}.py\", \"tests/live/test_live_write.py\", \"tests/test_quals_benchmarks_misc.py\", \"tests/test_events_hours.py\", \"tests/test_resources_base.py\"], \"verifyCommand\": \"`just test tests/test_quals_benchmarks_misc.py tests/test_events_hours.py tests/test_resources_base.py` \\u2192 all pass\", \"acceptanceCriteria\": [\"`clusters.get`, `clusters.update`, `clusters.create` return `Cluster`, `list[Cluster]`, `list[Cluster]`.\", \"A boolean list filter sends `Yes` for `True` and is omitted for `False`.\", \"`galaxy clusters get|update`, `galaxy events rsvps` and `galaxy events list --show-inactive` work.\"]}\n```",
       "blockedBy": [
         4
@@ -52,7 +52,7 @@
     {
       "id": 6,
       "subject": "Task 7: Needs, teams, users and hours commands",
-      "status": "pending",
+      "status": "in_progress",
       "description": "**Goal:** The remaining changed calls and options.\n\n**Files:**\n- Modify: `src/get_connected_client/resources/{needs,teams}.py`, `src/get_connected_client/cli/{needs,teams,users,hours,groups,responses}.py`\n- Test: `tests/test_needs.py`, `tests/test_responses_teams_groups.py`, `tests/test_users.py`, `tests/test_events_hours.py`\n\n**Acceptance Criteria:**\n- [ ] `needs.questions()` returns `NeedQuestions`, empty on 404.\n- [ ] `teams.add_member` requires `sch_id` and can set a leader.\n- [ ] `needs list` has `--show-archived` and `--show-canceled`; `--agency-id` and `users list --status` take one value.\n- [ ] `responses update` has no `--team-id`. `hours update` has no `--user-id` or `--response-id`, and `--start` changes the start time under the behaviour Task 1 found.\n\n**Verify:** full suite → three `exit 0`\n\nSee plan section 'Task 7: Needs, teams, users and hours commands'.\n\n```json:metadata\n{\"files\": [\"src/get_connected_client/resources/{needs,teams}.py\", \"src/get_connected_client/cli/{needs,teams,users,hours,groups,responses}.py\", \"tests/test_needs.py\", \"tests/test_responses_teams_groups.py\", \"tests/test_users.py\", \"tests/test_events_hours.py\"], \"verifyCommand\": \"full suite \\u2192 three `exit 0`\", \"acceptanceCriteria\": [\"`needs.questions()` returns `NeedQuestions`, empty on 404.\", \"`teams.add_member` requires `sch_id` and can set a leader.\", \"`needs list` has `--show-archived` and `--show-canceled`; `--agency-id` and `users list --status` take one value.\", \"`responses update` has no `--team-id`. `hours update` has no `--user-id` or `--response-id`, and `--start` changes the start time under the behaviour Task 1 found.\"]}\n```",
       "blockedBy": [
         5
@@ -68,5 +68,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-12-21T17:09:54-08:00"
+  "lastUpdated": "2026-12-21T17:14:14-08:00"
 }
