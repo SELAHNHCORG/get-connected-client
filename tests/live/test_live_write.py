@@ -58,7 +58,7 @@ def test_cluster_round_trip(live_client):
 
     name = f"{_SELFTEST_PREFIX}-{uuid.uuid4().hex[:8]}"
     made = live_client.clusters.create(name=name)
-    made_id = getattr(made, "id", None)
+    made_id = next((c.id for c in made if c.name == name), None)
     if made_id is None:
         # The API didn't hand back a usable id -- try to find the cluster we
         # just created by name so it doesn't leak, then fail loudly (not

@@ -6,12 +6,6 @@ Every command that changes anything on the server goes through
 The paths shown in those prompts are built with the resource's own
 :meth:`~get_connected_client.resources.base.Resource.url`, never hand-typed, so
 what the operator is asked to approve is exactly what goes on the wire.
-
-.. note::
-   Unlike ``needs``, ``agencies`` and ``hours``, ``/events`` does not accept
-   ``show_inactive`` on its list endpoint (see
-   :class:`~get_connected_client.resources.events.Events`), so ``list`` here
-   does not offer ``--show-inactive``.
 """
 
 from __future__ import annotations
@@ -30,6 +24,9 @@ events_app = typer.Typer(help="Manage events.", no_args_is_help=True)
 
 #: Columns for the ``list`` table -- enough to identify a row and act on it.
 LIST_COLUMNS = ["id", "event_title", "event_date_start", "event_location"]
+
+#: Columns for the ``rsvps`` table.
+RSVP_COLUMNS = ["user_id", "user_fname", "user_lname", "user_email", "status"]
 
 _ID = typer.Argument(..., help="ID of the event.")
 
@@ -55,18 +52,22 @@ def list_events(
     since_updated: str | None = typer.Option(
         None, "--since-updated", help="Updated since 'YYYY-MM-DD HH:MM'."
     ),
+    show_inactive: bool | None = typer.Option(
+        None,
+        "--show-inactive/--no-show-inactive",
+        help="Include inactive events; omit for the server default.",
+    ),
 ) -> None:
-    """List events, paging through every match.
-
-    The spec's ``/events`` list endpoint has no ``show_inactive`` parameter,
-    so unlike other ``list`` commands this one does not offer it.
-    """
+    """List events, paging through every match."""
     state = get_state(ctx)
     rows = state.client.events.list(
         per_page=per_page,
         since_id=since_id,
         since_created=since_created,
         since_updated=since_updated,
+        # Tri-state, passed through untouched: None omits the parameter and
+        # takes the server default, True sends Yes, False sends No.
+        show_inactive=show_inactive,
     )
     output(state, rows, LIST_COLUMNS, title="Events")
 
@@ -100,10 +101,12 @@ def create_event(
 ) -> None:
     """Create an event.
 
-    ``event_area``, ``event_area_id`` and ``event_date_start`` are required
-    by the API but have no dedicated option -- pass them via ``--data``,
-    e.g. ``--data '{"event_area":"agency","event_area_id":9,
-    "event_date_start":"2024-03-01 08:00:00"}'``.
+    ``--title`` and ``--description`` are required by the API. So are
+    ``event_area``, ``event_area_id``, ``event_date_start`` and
+    ``event_date_end``, which have no dedicated option -- pass them via
+    ``--data``, e.g. ``--data '{"event_area":"agency","event_area_id":9,
+    "event_date_start":"2024-03-01 08:00:00",
+    "event_date_end":"2024-03-01 11:00:00"}'``.
     """
     state = get_state(ctx)
     fields = _event_fields(data, title, description)
@@ -139,8 +142,24 @@ def update_event(
 @events_app.command("delete")
 @handle_errors
 def delete_event(ctx: typer.Context, id: int = _ID) -> None:
-    """Delete an event (a soft delete: the record is marked inactive)."""
+    """Delete an event (a soft delete: the record is marked inactive).
+
+    The event's RSVPs are permanently deleted.
+    """
     state = get_state(ctx)
     confirm_write(state, f"DELETE {state.client.events.url(id)}")
     state.client.events.delete(id)
     output_result(state)
+
+
+# ---------------------------------------------------------------------------
+# RSVPs
+# ---------------------------------------------------------------------------
+
+
+@events_app.command("rsvps")
+@handle_errors
+def rsvps(ctx: typer.Context, id: int = _ID) -> None:
+    """List an event's RSVPs. The API cannot create or change them."""
+    state = get_state(ctx)
+    output(state, state.client.events.rsvps(id), RSVP_COLUMNS, title="RSVPs")

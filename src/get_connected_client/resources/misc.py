@@ -1,6 +1,6 @@
 """The ``/clusters`` namespace, plus the site's read-only lookup lists.
 
-``Clusters`` is a small CRUD-minus-two namespace (agencies attach to
+``Clusters`` is a small namespace with no ``patch`` (agencies attach to
 clusters; see :meth:`~get_connected_client.resources.agencies.Agencies.clusters`).
 ``Lookups`` bundles four unrelated flat GET-only endpoints -- ``/causes``,
 ``/interests``, ``/impacts`` and ``/questions/registration`` -- that share
@@ -10,19 +10,25 @@ the site defines up front.
 
 from __future__ import annotations
 
+import builtins
+from typing import Any
+
 from ..models.common import Cause, Cluster, Impact, Interest, Question
-from .base import CreateMixin, DeleteMixin, ListMixin, Resource
+from .base import DeleteMixin, GetMixin, ListMixin, Resource
 
 
 class Clusters(
-    ListMixin[Cluster], CreateMixin[Cluster], DeleteMixin[Cluster], Resource[Cluster]
+    ListMixin[Cluster], GetMixin[Cluster], DeleteMixin[Cluster], Resource[Cluster]
 ):
     """Clusters -- named groupings agencies attach to.
 
     This namespace covers every ``/clusters`` endpoint in ``doc/api.yml`` --
-    2 of 2 paths, 3 of 3 operations, full coverage. There is no
-    ``GetMixin``/``UpdateMixin``: the spec defines neither
-    ``GET /clusters/{id}`` nor ``PUT /clusters/{id}``.
+    2 of 2 paths, 5 of 5 operations, full coverage. Only active clusters are
+    returned.
+
+    :meth:`create` and :meth:`update` are defined here, not inherited: both
+    answer with the site's whole list of active clusters. There is no
+    ``patch``, since a cluster has one writable field.
 
     ``GET /clusters`` declares no query parameters at all in the spec -- not
     even the usual paging trio ``per_page``/``since_id``/``since_created`` --
@@ -34,6 +40,23 @@ class Clusters(
 
     path = "/clusters"
     model = Cluster
+
+    def _all(self, payload: Any) -> builtins.list[Cluster]:
+        """Parse the full cluster list that a write answers with."""
+        rows = payload.get("data") if isinstance(payload, dict) else None
+        if isinstance(rows, dict):
+            rows = [rows]
+        return [self._parse(row) for row in rows or []]
+
+    def create(self, *, name: str) -> builtins.list[Cluster]:
+        """Create a cluster. Find it by *name* in the returned list."""
+        return self._all(self._client.request("POST", self._url(), json={"name": name}))
+
+    def update(self, id: int, *, name: str) -> builtins.list[Cluster]:
+        """Rename a cluster; the agencies in it follow the new name."""
+        return self._all(
+            self._client.request("PUT", self._url(id), json={"name": name})
+        )
 
 
 class Lookups(Resource[Cause]):

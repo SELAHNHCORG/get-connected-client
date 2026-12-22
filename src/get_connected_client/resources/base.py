@@ -365,15 +365,21 @@ class ListMixin(Resource[M]):
         :param show_inactive: ``True`` sends ``"Yes"`` and ``False`` sends
             ``"No"``; ``None`` (the default) omits the parameter entirely and
             takes the server default, which excludes inactive records.
-        :param filters: any further endpoint-specific query parameters,
-            passed through verbatim. ``None`` values are dropped.
+        :param filters: any further endpoint-specific query parameters.
+            ``True`` is sent as ``"Yes"``; ``False`` and ``None`` values are
+            dropped.
         :return: an iterator of ``model`` instances.
         """
         params: dict[str, Any] = {
             "since_id": since_id,
             "since_created": since_created,
             "since_updated": since_updated,
-            **filters,
+            # The API's own flags (show_archived, ...) accept only "Yes".
+            **{
+                name: "Yes" if value is True else value
+                for name, value in filters.items()
+                if value is not False
+            },
         }
         if show_inactive is not None:
             params["show_inactive"] = "Yes" if show_inactive else "No"

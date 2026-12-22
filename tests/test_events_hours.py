@@ -210,17 +210,6 @@ def test_events_crud(client, api):
     assert removed.called
 
 
-def test_events_list_no_show_inactive(client, api):
-    """/events' list endpoint does not accept show_inactive; verify it is
-    never sent, even when the caller (mistakenly) passes it."""
-    route = api.get("/events").respond(json={"data": [EVENT_ROW]})
-    rows = list(Events(client).list())
-    assert isinstance(rows[0], Event)
-    params = route.calls.last.request.url.params
-    assert "show_inactive" not in params
-    assert params["per_page"] == "150"
-
-
 def test_events_rsvps(client, api):
     api.get("/events/42/rsvp").respond(
         json={"data": [{"user_id": "4", "status": "yes"}]}
@@ -364,10 +353,20 @@ def test_cli_events_list_json(api, cli_env):
     assert json.loads(result.output)[0]["event_title"] == "Volunteer Fair"
 
 
-def test_cli_events_list_no_show_inactive_flag():
-    """The events list command must not offer --show-inactive."""
-    out = runner.invoke(app, ["events", "list", "--help"]).output
-    assert "--show-inactive" not in out
+def test_cli_events_list_show_inactive(api, cli_env):
+    route = api.get("/events").respond(json={"data": [EVENT_ROW]})
+    result = runner.invoke(app, ["events", "list", "--show-inactive"])
+    assert result.exit_code == 0, result.output
+    assert route.calls.last.request.url.params["show_inactive"] == "Yes"
+
+
+def test_cli_events_rsvps(api, cli_env):
+    api.get("/events/42/rsvp").respond(
+        json={"data": [{"user_id": "4", "user_fname": "Ada", "status": "yes"}]}
+    )
+    result = runner.invoke(app, ["--json", "events", "rsvps", "42"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)[0]["status"] == "yes"
 
 
 def test_cli_events_get(api, cli_env):
@@ -455,7 +454,7 @@ def test_cli_events_write_emits_json(api, cli_env):
 
 def test_cli_events_help_lists_every_command():
     out = runner.invoke(app, ["events", "--help"]).output
-    for command in ("list", "get", "create", "update", "delete"):
+    for command in ("list", "get", "create", "update", "delete", "rsvps"):
         assert command in out
 
 

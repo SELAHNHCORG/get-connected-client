@@ -46,6 +46,14 @@ def test_list_parses_and_filters(client, api):
     assert params["since_created"] == "2024-01-01"
 
 
+def test_list_boolean_filters(client, api):
+    route = api.get("/widgets").respond(json={"data": []})
+    list(Widgets(client).list(show_archived=True, show_canceled=False))
+    params = route.calls.last.request.url.params
+    assert params["show_archived"] == "Yes"
+    assert "show_canceled" not in params
+
+
 def test_list_show_inactive_false(client, api):
     route = api.get("/widgets").respond(json={"data": [{"id": 1, "name": "a"}]})
     list(Widgets(client).list(show_inactive=False))
