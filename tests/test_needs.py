@@ -13,8 +13,7 @@ import yaml
 from typer.testing import CliRunner
 
 from get_connected_client.cli import app
-from get_connected_client.models.common import Question
-from get_connected_client.models.needs import Need
+from get_connected_client.models.needs import Need, NeedQuestions
 from get_connected_client.models.responses import Response
 from get_connected_client.resources.needs import Needs
 
@@ -264,7 +263,6 @@ def test_list_filter_mapping(client, api):
     "call,method,path,model",
     [
         (lambda n: n.responses(42), "GET", "/needs/42/responses", Response),
-        (lambda n: n.questions(42), "GET", "/needs/42/questions", Question),
     ],
 )
 def test_sublists(client, api, call, method, path, model):
@@ -416,19 +414,45 @@ def test_cli_list_extra_filters(api, cli_env):
     assert params["need_status"] == "active"
 
 
-def test_cli_list_agency_id_repeatable(api, cli_env):
-    """The spec types ``agency_id`` as an array, so the flag repeats."""
+def test_cli_list_archived_and_canceled(api, cli_env):
     route = api.get("/needs").respond(json={"data": [NEED_ROW]})
-    result = runner.invoke(
-        app,
-        ["needs", "list", "--agency-id", "9", "--agency-id", "11"],
-    )
+    result = runner.invoke(app, ["needs", "list", "--show-archived", "--show-canceled"])
     assert result.exit_code == 0, result.output
-    assert route.calls.last.request.url.params.get_list("agency_id") == ["9", "11"]
+    params = route.calls.last.request.url.params
+    assert (params["show_archived"], params["show_canceled"]) == ("Yes", "Yes")
+
+
+def test_questions_groups_both_lists(client, api):
+    api.get("/needs/42/questions").respond(
+        json={
+            "data": {
+                "needResponse": [{"id": "1", "q_label": "Shirt size"}],
+                "initiativeResponse": [{"id": "2", "q_label": "Why?"}],
+            }
+        }
+    )
+    asked = Needs(client).questions(42)
+    assert [q.id for q in asked.needResponse] == [1]
+    assert [q.id for q in asked.initiativeResponse] == [2]
+
+
+def test_questions_404_is_empty(client, api):
+    api.get("/needs/42/questions").respond(status_code=404)
+    assert Needs(client).questions(42) == NeedQuestions()
+
+
+def test_cli_questions_names_the_list(api, cli_env):
+    api.get("/needs/42/questions").respond(
+        json={"data": {"needResponse": [{"id": "1"}], "initiativeResponse": []}}
+    )
+    result = runner.invoke(app, ["--json", "needs", "questions", "42"])
+    assert result.exit_code == 0, result.output
+    (row,) = json.loads(result.output)
+    assert (row["id"], row["asked_for"]) == (1, "needResponse")
 
 
 def test_cli_list_without_agency_id_omits_the_param(api, cli_env):
-    """An empty repeatable must drop out, not send ``agency_id=[]``."""
+    """An unset filter must drop out of the query."""
     route = api.get("/needs").respond(json={"data": [NEED_ROW]})
     result = runner.invoke(app, ["needs", "list"])
     assert result.exit_code == 0, result.output
@@ -550,7 +574,6 @@ def test_cli_delete_confirmed(api, cli_env):
     "args,path,payload",
     [
         (["responses", "42"], "/needs/42/responses", {"data": [RESPONSE_ROW]}),
-        (["questions", "42"], "/needs/42/questions", {"data": [{"id": "1"}]}),
     ],
 )
 def test_cli_read_commands(api, cli_env, args, path, payload):

@@ -40,16 +40,18 @@ class Teams(
 
     # -- members ------------------------------------------------------
 
-    def add_member(self, id: int, member: int, *, sch_id: int | None = None) -> Any:
-        """Attach *member* (a user id) to this team.
+    def add_member(
+        self, id: int, member: int, *, sch_id: int, leader: bool = False
+    ) -> Any:
+        """Sign *member* (a user id) up for the team's need.
 
-        *sch_id* -- a schedule id -- is the one optional field of the
-        spec's ``teamMemberAttachRequest`` body; omitted, an empty JSON
-        object is still sent since the endpoint marks the body required.
+        :param sch_id: the shift to sign them up for; an active shift of the
+            team's need.
+        :param leader: make them a team leader.
         """
-        body: dict[str, Any] = {}
-        if sch_id is not None:
-            body["sch_id"] = sch_id
+        body: dict[str, Any] = {"sch_id": sch_id}
+        if leader:
+            body["leader"] = "Yes"
         return self._client.request(
             "POST", self._url(id, "member", member), json=self._wire_body(body)
         )

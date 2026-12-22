@@ -132,14 +132,11 @@ def update_response(
     user_id: int | None = typer.Option(
         None, "--user-id", help="ID of the responding user."
     ),
-    team_id: int | None = typer.Option(
-        None, "--team-id", help="ID of the team the response belongs to."
-    ),
     note: str | None = typer.Option(None, "--note", help="Note from the responder."),
     data: str | None = typer.Option(
         None,
         "--data",
-        help="JSON object of any further fields, e.g. schedule_ids, questions.",
+        help="JSON object of any further fields, e.g. questions.",
     ),
     replace: bool = REPLACE,
 ) -> None:
@@ -149,7 +146,7 @@ def update_response(
         state,
         state.client.responses,
         id,
-        _response_fields(data, need_id, user_id, team_id, note),
+        _response_fields(data, need_id, user_id, None, note),
         replace=replace,
     )
 

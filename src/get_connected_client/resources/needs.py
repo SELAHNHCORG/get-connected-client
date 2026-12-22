@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..models.common import Question
-from ..models.needs import Need
+from ..exceptions import NotFoundError
+from ..models.needs import Need, NeedQuestions
 from ..models.responses import Response
 from .base import (
     CreateMixin,
@@ -53,7 +53,9 @@ class Needs(
 
         client.needs.list(agency_id=9, need_status="active")
 
-    Supported filters: ``agency_id``, ``need_title`` and ``need_status``.
+    Supported filters: ``agency_id``, ``need_title``, ``need_status``,
+    ``show_archived`` and ``show_canceled``. Canceled needs are read-only, and
+    archived ones accept only a ``need_status`` change.
 
     .. note::
        ``/needs/{id}/shifts`` does *not* use ``shiftRequestSchema`` (that
@@ -143,18 +145,13 @@ class Needs(
         objects become their names and ``interests`` objects their ids.
 
         ``shifts`` is deliberately **left out**: the read shape
-        (``shiftObject``) does not match ``shiftRequestSchema``, and resending
-        shifts on every update risks duplicating rows that
-        :meth:`add_shift`/:meth:`remove_shift` already manage. Pass
-        ``shifts=[...]`` explicitly to
-        :meth:`~get_connected_client.resources.base.UpdateMixin.patch` if you
-        mean to.
+        (``shiftObject``) does not match ``shiftRequestSchema``, and the
+        update ignores ``shifts`` anyway -- use
+        :meth:`add_shift`/:meth:`remove_shift`.
 
-        ``need_hours_description`` has no counterpart on the read object, so
-        it is never in the result; pass it explicitly to
-        :meth:`~get_connected_client.resources.base.UpdateMixin.patch` to set
-        it. ``agency_id`` is required by the PUT, but a fetched need with no
-        ``agency`` object yields a body without it, so the caller must supply
+        ``agency_id`` is required by the PUT, which checks it but does not
+        move the need to another agency. A fetched need with no ``agency``
+        object yields a body without it, so the caller must supply
         ``agency_id=`` explicitly in that case.
 
         :param obj: the fetched need.
@@ -238,6 +235,13 @@ class Needs(
 
     # -- questions ------------------------------------------------------
 
-    def questions(self, id: int) -> list[Question]:
-        """The custom questions asked of volunteers responding to this need."""
-        return self._get_list(self._url(id, "questions"), Question)
+    def questions(self, id: int) -> NeedQuestions:
+        """The custom questions asked of volunteers responding to this need.
+
+        Both lists are empty when there are none (the API answers 404).
+        """
+        try:
+            data = self._client.get_data(self._url(id, "questions"))
+        except NotFoundError:
+            return NeedQuestions()
+        return NeedQuestions.model_validate(data or {})

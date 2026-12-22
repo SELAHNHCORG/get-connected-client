@@ -446,17 +446,11 @@ def test_cli_list_json(api, cli_env):
     assert json.loads(result.output)[0]["user_email"] == "ada@example.com"
 
 
-def test_cli_list_status_repeatable(api, cli_env):
+def test_cli_list_status(api, cli_env):
     route = api.get("/users").respond(json={"data": [USER_ROW]})
-    result = runner.invoke(
-        app,
-        ["users", "list", "--status", "active", "--status", "pending"],
-    )
+    result = runner.invoke(app, ["users", "list", "--status", "pending"])
     assert result.exit_code == 0, result.output
-    assert route.calls.last.request.url.params.get_list("user_status") == [
-        "active",
-        "pending",
-    ]
+    assert route.calls.last.request.url.params.get_list("user_status") == ["pending"]
 
 
 def test_cli_list_passes_filters(api, cli_env):

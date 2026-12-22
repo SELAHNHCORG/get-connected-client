@@ -115,10 +115,7 @@ def update_group(
     data: str | None = typer.Option(
         None,
         "--data",
-        help=(
-            "JSON object of any further ug_* fields. ug_type is required by "
-            "the API and never returned, so a merged update must include it."
-        ),
+        help="JSON object of any further ug_* fields.",
     ),
     replace: bool = REPLACE,
 ) -> None:

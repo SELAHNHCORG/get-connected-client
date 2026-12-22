@@ -599,3 +599,137 @@ def test_cli_confirm_prompt_shows_the_wire_path(api, cli_env):
     assert result.exit_code != 0
     assert not api.calls
     assert "DELETE /hours/7" in result.output
+
+
+@pytest.mark.parametrize("option", ["--user-id", "--response-id"])
+def test_cli_hours_update_has_no_ignored_options(api, cli_env, option):
+    result = runner.invoke(app, ["--yes", "hours", "update", "7", option, "4"])
+    assert result.exit_code == 2
+    assert not api.calls
+
+
+def _update_hour(api, args, row=HOUR_ROW):
+    """Run a merged ``hours update 7`` against *row*; return (result, PUT route)."""
+    api.get("/hours/7").respond(json={"data": row})
+    route = api.put("/hours/7").respond(json={"data": row})
+    result = runner.invoke(app, ["--yes", "hours", "update", "7", *args])
+    assert result.exit_code == 0, result.output
+    return result, route
+
+
+@pytest.mark.parametrize(
+    ("args", "body"),
+    [
+        (
+            ["--start", "2024-03-02 08:00:00"],
+            {
+                "hour_date_start": "2024-03-02 08:00:00",
+                "hour_date_end": "2024-03-02 11:00:00",
+            },
+        ),
+        (
+            ["--hours", "1.5"],
+            {"hour_hours": 1.5, "hour_date_end": "2024-03-01 09:30:00"},
+        ),
+        (
+            ["--start", "2024-03-02 23:00:00", "--hours", "2"],
+            {
+                "hour_date_start": "2024-03-02 23:00:00",
+                "hour_hours": 2,
+                "hour_date_end": "2024-03-03 01:00:00",
+            },
+        ),
+        (
+            [
+                "--hours",
+                "2",
+                "--data",
+                '{"hour_date_end":"2024-03-01 12:00:00"}',
+            ],
+            {"hour_hours": 2, "hour_date_end": "2024-03-01 12:00:00"},
+        ),
+        (["--status", "pending"], {"hour_status": "pending"}),
+    ],
+    ids=["start", "hours", "both", "data-end-wins", "status-only"],
+)
+def test_cli_hours_update_keeps_the_times_consistent(api, cli_env, args, body):
+    _, route = _update_hour(api, args)
+    assert json.loads(route.calls.last.request.content) == body
+
+
+@pytest.mark.parametrize(
+    ("missing", "args", "body"),
+    [
+        (
+            "hour_hours",
+            ["--start", "2024-03-02 08:00:00"],
+            {"hour_date_start": "2024-03-02 08:00:00"},
+        ),
+        ("hour_date_start", ["--hours", "2"], {"hour_hours": 2}),
+    ],
+)
+def test_cli_hours_update_makes_up_no_end(api, cli_env, missing, args, body):
+    row = {k: v for k, v in HOUR_ROW.items() if k != missing}
+    _, route = _update_hour(api, args, row)
+    assert json.loads(route.calls.last.request.content) == body
+
+
+def test_cli_hours_update_same_start_and_right_end_sends_nothing(api, cli_env):
+    row = {**HOUR_ROW, "hour_date_end": "2024-03-01 11:00:00"}
+    api.get("/hours/7").respond(json={"data": row})
+    args = ["--yes", "hours", "update", "7", "--start", "2024-03-01 08:00:00"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert {call.request.method for call in api.calls} == {"GET"}
+    assert "No changes" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("args", "body"),
+    [
+        (
+            ["--start", "2024-03-02 08:00:00"],
+            {"hour_date_start": "2024-03-02 08:00:00"},
+        ),
+        (["--hours", "2"], {"hour_hours": 2}),
+        (
+            ["--start", "2024-03-02 08:00:00", "--hours", "2"],
+            {
+                "hour_date_start": "2024-03-02 08:00:00",
+                "hour_hours": 2,
+                "hour_date_end": "2024-03-02 10:00:00",
+            },
+        ),
+        (
+            [
+                "--start",
+                "2024-03-02 08:00:00",
+                "--data",
+                '{"hour_date_start":"2024-03-05 08:00:00"}',
+            ],
+            {"hour_date_start": "2024-03-05 08:00:00"},
+        ),
+        (
+            [
+                "--start",
+                "2024-03-02 08:00:00",
+                "--hours",
+                "2",
+                "--data",
+                '{"hour_date_end":"2024-03-02 12:00:00"}',
+            ],
+            {
+                "hour_date_start": "2024-03-02 08:00:00",
+                "hour_hours": 2,
+                "hour_date_end": "2024-03-02 12:00:00",
+            },
+        ),
+    ],
+    ids=["start", "hours", "both", "data-start-wins", "data-end-wins"],
+)
+def test_cli_hours_replace_never_fetches(api, cli_env, args, body):
+    route = api.put("/hours/7").respond(json={"data": HOUR_ROW})
+    result = runner.invoke(app, ["--yes", "hours", "update", "7", "--replace", *args])
+    assert result.exit_code == 0, result.output
+    assert [call.request.method for call in api.calls] == ["PUT"]
+    assert json.loads(route.calls.last.request.content) == body

@@ -128,15 +128,16 @@ def add_member(
     ctx: typer.Context,
     id: int = _ID,
     member: int = _MEMBER,
-    sch_id: int | None = typer.Option(
-        None, "--sch-id", help="Schedule ID for the member's shift."
-    ),
+    sch_id: int = typer.Option(..., "--sch-id", help="ID of the shift to sign up for."),
+    leader: bool = typer.Option(False, "--leader", help="Make them a team leader."),
 ) -> None:
-    """Attach a member to a team."""
+    """Sign a user up for the team's need as a member."""
     state = get_state(ctx)
-    fields = {} if sch_id is None else {"sch_id": sch_id}
+    fields = {"sch_id": sch_id, **({"leader": "Yes"} if leader else {})}
     confirm_write(state, f"POST {state.client.teams.url(id, 'member', member)}", fields)
-    output_result(state, state.client.teams.add_member(id, member, sch_id=sch_id))
+    output_result(
+        state, state.client.teams.add_member(id, member, sch_id=sch_id, leader=leader)
+    )
 
 
 @teams_app.command("remove-member")

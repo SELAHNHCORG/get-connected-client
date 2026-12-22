@@ -31,11 +31,6 @@ NAMED_COLUMNS = ["id", "name"]
 _ID = typer.Argument(..., help="ID of the user.")
 _TAG_NAMES = typer.Argument(..., help="Tag names to add.")
 _OPTOUT_AREAS = typer.Argument(..., help="Message area names, or 'all'.")
-#: Module-level singleton so ruff's B008 (immutable-default check) does not
-#: trip over a mutable ``list[str]`` annotation paired with a call default.
-_STATUS = typer.Option(
-    None, "--status", help="active, pending, imported or inactive (repeatable)."
-)
 
 
 # ---------------------------------------------------------------------------
@@ -64,7 +59,9 @@ def list_users(
         "--show-inactive/--no-show-inactive",
         help="Include inactive users; omit for the server default.",
     ),
-    status: list[str] | None = _STATUS,
+    status: str | None = typer.Option(
+        None, "--status", help="active, pending, imported or inactive."
+    ),
     email: str | None = typer.Option(None, "--email", help="Exact email address."),
     email_like: str | None = typer.Option(None, "--email-like", help="Partial email."),
     fname: str | None = typer.Option(None, "--fname", help="Exact first name."),
@@ -86,7 +83,7 @@ def list_users(
         # Tri-state, passed through untouched: None omits the parameter and
         # takes the server default, True sends Yes, False sends No.
         show_inactive=show_inactive,
-        user_status=status or None,
+        user_status=status,
         user_email=email,
         user_email_like=email_like,
         user_fname=fname,

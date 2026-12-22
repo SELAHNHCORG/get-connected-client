@@ -11,6 +11,7 @@ what the operator is asked to approve is exactly what goes on the wire.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 from typing import Any
 
 import typer
@@ -141,21 +142,59 @@ def create_hour(
     output_result(state, state.client.hours.create(**fields))
 
 
+def _with_times(
+    state: Any, id: int, fields: dict[str, Any], *, replace: bool
+) -> dict[str, Any]:
+    """Make an update of the start or the length move the end time too.
+
+    ``PUT /hours/{id}`` ignores ``hour_start`` and does not recalculate the
+    end, so the start goes as ``hour_date_start`` with a computed
+    ``hour_date_end``. Dates named in ``--data`` are left alone. With
+    *replace* nothing is fetched, so the end is computed only when both the
+    start and the length were given.
+    """
+    fields = dict(fields)
+    start = fields.pop("hour_start", None)
+    if start is not None:
+        fields.setdefault("hour_date_start", start)
+    timed = fields.keys() & {"hour_date_start", "hour_hours"}
+    if "hour_date_end" in fields or not timed or (replace and len(timed) < 2):
+        return fields
+    if replace:
+        begins, length = fields["hour_date_start"], fields["hour_hours"]
+    else:
+        current = state.client.hours.get(id)
+        begins = fields.get("hour_date_start", current.hour_date_start)
+        length = fields.get("hour_hours", current.hour_hours)
+    try:
+        end = datetime.fromisoformat(begins) + timedelta(hours=float(length))
+    except (TypeError, ValueError, OverflowError):
+        return fields  # let the API judge a value we cannot parse
+    fields["hour_date_end"] = end.strftime("%Y-%m-%d %H:%M:%S")
+    return fields
+
+
 @hours_app.command("update")
 @handle_errors
 def update_hour(
     ctx: typer.Context,
     id: int = _ID,
-    user_id: int | None = typer.Option(
-        None, "--user-id", help="ID of the user the hours belong to."
+    hours: str | None = typer.Option(
+        None,
+        "--hours",
+        help=(
+            "Number of hours; moves the end time too (with --replace, only if "
+            "--start is also given)."
+        ),
     ),
-    response_id: int | None = typer.Option(
-        None, "--response-id", help="ID of the need response these hours are for."
-    ),
-    hours: str | None = typer.Option(None, "--hours", help="Number of hours."),
     miles: str | None = typer.Option(None, "--miles", help="Number of miles."),
     start: str | None = typer.Option(
-        None, "--start", help="Start datetime, e.g. '2024-03-01 08:00:00'."
+        None,
+        "--start",
+        help=(
+            "Start datetime, e.g. '2024-03-01 08:00:00'; moves the end time too "
+            "(with --replace, only if --hours is also given)."
+        ),
     ),
     status: str | None = typer.Option(
         None,
@@ -169,11 +208,12 @@ def update_hour(
 ) -> None:
     """Update an hour record, merging the fields you name over the current one."""
     state = get_state(ctx)
+    fields = _hour_fields(data, None, None, hours, miles, start, status)
     run_update(
         state,
         state.client.hours,
         id,
-        _hour_fields(data, user_id, response_id, hours, miles, start, status),
+        _with_times(state, id, fields, replace=replace),
         replace=replace,
     )
 

@@ -370,12 +370,17 @@ def test_teams_list_show_inactive_is_sent(client, api):
 @pytest.mark.parametrize(
     "call,method,path,body",
     [
-        (lambda t: t.add_member(3, 4), "POST", "/teams/3/member/4", {}),
         (
             lambda t: t.add_member(3, 4, sch_id=99),
             "POST",
             "/teams/3/member/4",
             {"sch_id": 99},
+        ),
+        (
+            lambda t: t.add_member(3, 4, sch_id=99, leader=True),
+            "POST",
+            "/teams/3/member/4",
+            {"sch_id": 99, "leader": "Yes"},
         ),
         (lambda t: t.remove_member(3, 4), "DELETE", "/teams/3/member/4", None),
     ],
@@ -861,3 +866,28 @@ def test_namespaces_attached(client):
     assert isinstance(client.responses, Responses)
     assert isinstance(client.teams, Teams)
     assert isinstance(client.groups, Groups)
+
+
+def test_cli_teams_add_member_leader(api, cli_env):
+    route = api.post("/teams/3/member/4").respond(status_code=201)
+    result = runner.invoke(
+        app,
+        ["--yes", "teams", "add-member", "3", "4", "--sch-id", "99", "--leader"],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(route.calls.last.request.content) == {
+        "sch_id": 99,
+        "leader": "Yes",
+    }
+
+
+def test_cli_teams_add_member_needs_a_shift(api, cli_env):
+    result = runner.invoke(app, ["--yes", "teams", "add-member", "3", "4"])
+    assert result.exit_code == 2
+    assert not api.calls
+
+
+def test_cli_responses_update_has_no_team_option(api, cli_env):
+    result = runner.invoke(app, ["--yes", "responses", "update", "7", "--team-id", "3"])
+    assert result.exit_code == 2
+    assert not api.calls
